@@ -24,10 +24,15 @@ add_executable(hulk_x360_ps4
 target_link_libraries(hulk_x360_ps4 PRIVATE hulk_core project_options)
 
 if(BUILD_TESTING)
-    add_executable(hulk_tests
+    add_executable(hulk_version_tests
         tests/test_version.cpp
+    )
+    target_link_libraries(hulk_version_tests PRIVATE hulk_core project_options)
+    add_test(NAME hulk_version_tests COMMAND hulk_version_tests)
+
+    add_executable(hulk_inventory_tests
         tests/test_inventory.cpp
     )
-    target_link_libraries(hulk_tests PRIVATE hulk_core project_options)
-    add_test(NAME hulk_tests COMMAND hulk_tests)
+    target_link_libraries(hulk_inventory_tests PRIVATE hulk_core project_options)
+    add_test(NAME hulk_inventory_tests COMMAND hulk_inventory_tests)
 endif()
