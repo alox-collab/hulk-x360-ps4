@@ -8,6 +8,9 @@
 - `develop` contains the initial CMake/C++ starter, a version-printing executable, and one basic version test.
 - The README and architecture proposal describe the intended read-only inspection scope.
 - The CI workflow is configured to build and test on Ubuntu and Windows. Configuration is not proof that either job has passed.
+- The CLI supports `--version` and read-only extracted-directory inventory via `--inventory <directory>`.
+- Inventory records relative paths, file sizes, and extensions; symbolic links are skipped.
+- A synthetic inventory test covers nested files, deterministic ordering, sizes, and missing input handling.
 
 ## Not implemented yet
 
