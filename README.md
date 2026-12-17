@@ -27,6 +27,17 @@ These details identify the intended test environment only; they do not establish
 7. Keep desktop inspection separate from any future PS4 runtime work.
 8. Investigate ReXGlue-related approaches and PS4 toolchain requirements without assuming compatibility.
 
+## Current CLI
+
+The initial CLI supports a read-only inventory of an extracted directory:
+
+```sh
+hulk_x360_ps4 --version
+hulk_x360_ps4 --inventory <directory>
+```
+
+The inventory prints relative file paths, sizes, and extensions. Symbolic links are skipped. The command does not extract, modify, hash, or upload source files. A non-zero exit status indicates an incomplete scan or invalid input.
+
 ## Planned Components
 
 - Input manager for ISO and extracted-directory registration.
