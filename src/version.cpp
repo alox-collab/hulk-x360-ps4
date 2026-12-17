@@ -1,0 +1,9 @@
+#include "hulk/version.hpp"
+
+namespace hulk {
+
+auto version() noexcept -> std::string_view {
+    return "0.1.0";
+}
+
+} // namespace hulk
