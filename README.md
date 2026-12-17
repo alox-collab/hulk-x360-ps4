@@ -75,3 +75,12 @@ The license for original project code is not finalized in this research phase. M
 - Default branch: main
 - Active development branch: develop
 - Source code, filenames, commit messages, and repository documentation are maintained in English.
+
+## Project Health and Contribution
+
+- [Current implementation status](docs/project-status.md)
+- [Architecture proposal](docs/architecture-proposal.md)
+- [Contribution guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+
+Use the GitHub issue templates for bugs and feature proposals. Pull requests should include exact test commands and results.
