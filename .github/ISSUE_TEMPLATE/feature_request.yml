@@ -1,0 +1,36 @@
+name: Feature request
+description: Propose a scoped improvement to the read-only inspection tool.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input type
+      options:
+        - Extracted directory
+        - ISO image
+        - Synthetic test data
+        - Not applicable
+    validations:
+      required: true
+  - type: checkboxes
+    id: boundaries
+    attributes:
+      label: Scope checks
+      options:
+        - label: This does not require modifying source game files.
+        - label: This does not require decryption, protected keys, or security bypasses.
+        - label: This can be tested without proprietary game files.
