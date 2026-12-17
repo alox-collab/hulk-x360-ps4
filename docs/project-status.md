@@ -5,7 +5,7 @@
 ## Current verified repository state
 
 - The repository has `main` and `develop` branches.
-- `develop` contains the initial CMake/C++ starter, a version-printing executable, and one basic version test.
+- `develop` contains the CMake/C++ starter, a version-printing executable, a read-only extracted-directory inventory API/CLI, and synthetic version/inventory tests.
 - The README and architecture proposal describe the intended read-only inspection scope.
 - The CI workflow is configured to build and test on Ubuntu and Windows. Configuration is not proof that either job has passed.
 - The CLI supports `--version` and read-only extracted-directory inventory via `--inventory <directory>`.
@@ -14,7 +14,6 @@
 
 ## Not implemented yet
 
-- Extracted-directory inventory
 - Streaming file hashing
 - ISO/XDVDFS reader
 - XEX metadata parser
@@ -36,8 +35,8 @@ Do not turn upstream claims into reproduced facts. Do not claim PS4 compatibilit
 
 ## Next engineering sequence
 
-1. Establish CI on Linux and Windows.
-2. Implement safe extracted-directory inventory with synthetic tests.
+1. Confirm successful Linux and Windows CI runs.
+2. Expand inventory tests for symlinks, permissions, and filesystem edge cases.
 3. Add streaming SHA-256 and known-answer tests.
 4. Define the shared report model and JSON/Markdown output.
 5. Evaluate ISO reader options and implement only after format and license review.
