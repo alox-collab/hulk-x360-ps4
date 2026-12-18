@@ -37,3 +37,25 @@ These observations are **not** proof that this repository builds, that ReXGlue b
 ## Evidence rule
 
 For each claimed result, record host OS, compiler version, exact command, exit code, relevant log, and date. Keep unverified items marked `NOT RUN` or `UNKNOWN`.
+
+## Update — 2026-12-18: external ReXGlue SDK evaluation
+
+A local build attempt was made in a separate checkout of the ReXGlue SDK used to assess the PS4 feasibility track. This is external investigation evidence, not a build of this repository.
+
+### Observed result
+
+- CMake configuration/generation completed successfully for the Windows x64 target.
+- Environment: Windows host, MSYS2 CLANG64, Clang 23.1.5 targeting `x86_64-w64-windows-gnu`, CMake 4.4.5, Ninja 1.13.2.
+- Build command: `cmake --build out/build/win-amd64 --config Release --parallel 4`.
+- Build stopped while compiling the bundled FFmpeg `libavutil` sources with: `fatal error: 'crtversion.h' file not found`.
+- Investigation indicates the checked-in FFmpeg Windows configuration selects an MSVC CRT path (`HAVE_LIBC_MSVCRT=1`), while the active compiler targets MinGW/Windows GNU. This is the current leading explanation; no source workaround has been applied or validated.
+
+### Impact and next action
+
+- ReXGlue SDK build: **BLOCKED / NOT BUILT** in the tested CLANG64 configuration.
+- This repository's own build and tests: **NOT RUN** as part of this investigation.
+- No game recompilation, EBOOT, PKG, PS4 installation, boot, or gameplay has been produced or demonstrated.
+- Next step is to use a supported MSVC toolchain for the SDK build, or independently validate a proper MinGW-specific FFmpeg configuration before changing third-party sources.
+
+The local game-directory inventory and Title ID noted above remain user-reported/local observations, not repository test fixtures or proof of platform compatibility.
+
