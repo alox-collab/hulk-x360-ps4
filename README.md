@@ -1,61 +1,66 @@
-# Hulk X360 PS4
+# The Incredible Hulk (2008) — Xbox 360 to PS4
 
-Research and development of a standalone Xbox 360 inspection toolchain focused on **The Incredible Hulk (2008)**. The project currently prioritizes safe, read-only inspection of user-provided ISO images and extracted dumps. PlayStation 4 work is a separate feasibility-research track.
+**Goal:** full-game port of the Xbox 360 version to PS4 homebrew, culminating in a purpose-built EBOOT/PKG and verified gameplay.
 
-> **Current status:** research and architecture phase. No Xbox 360-to-PS4 compatibility, PS4 executable, installable package, or console gameplay has been demonstrated by this repository.
+> **Truth today:** playable PS4 port is 0%. No Hulk EBOOT, PKG, console boot, or gameplay has been produced. Research and documentation are real progress, but are not a working port.
 
-## Scope
+## Progress dashboard
 
-- Register and inspect user-provided ISO images and extracted game directories.
-- Inventory files without modifying source data.
-- Calculate streaming hashes and produce reproducible reports.
-- Parse supported XEX metadata with explicit `UNKNOWN` results for unsupported fields.
-- Identify archive candidates without silently extracting or changing them.
-- Keep desktop inspection tools separate from any future console runtime.
+| Workstream | Progress | State |
+|---|---:|---|
+| Repository documentation and AI handoff | 100% | Recorded |
+| ReXGlue v0.10.0 platform source audit | 100% | Audit only; no port code |
+| MSYS2 CLANG64 build failure diagnosis | 100% | Failure recorded; fix unverified |
+| PS4 toolchain validation | 10% | Candidate identified; sample not built |
+| ReXGlue PS4 platform layer | 0% | Not implemented |
+| Xbox runtime/kernel services on PS4 | 0% | Not implemented |
+| Xenos graphics on PS4 | 0% | Not implemented |
+| PS4 audio, input, storage, saves | 0% | Not implemented |
+| Hulk code generation and PS4 integration | 0% | Not demonstrated |
+| Hulk EBOOT/PKG and full-game testing | 0% | Not started |
 
-## Current command-line interface
+Percentages are workstream estimates, not a weighted overall score. **Playable-game progress remains 0%.**
 
-```text
-hulk_x360_ps4 --version
-hulk_x360_ps4 --inventory <directory>
-```
+## Actual target
 
-The inventory command reports relative paths, file sizes, and extensions. Symbolic links are skipped. It does not extract, modify, or upload game files. A successful inventory is not proof that an ISO is authentic or that the game is compatible with another platform.
+The deliverable is the complete game, not a hello-world EBOOT, launcher, menu-only demo, or intro-only result. A complete result requires:
+- PS4 executable and installable package.
+- ReXGlue-derived runtime and required Xbox kernel/XAM services.
+- Working Xenos graphics translation and PS4 presentation.
+- Audio, controller, filesystem, saves, timing, threading.
+- Boot and documented tests across the full game.
 
-## Build
+## Findings so far
 
-This repository uses CMake and C++20. Build instructions must match the actual compiler and dependencies available on the host; see [docs/BUILD_AND_TEST.md](docs/BUILD_AND_TEST.md). Do not report a successful build unless the exact command and result have been recorded.
+1. Hulk upstream CMake requests the ReXGlue runtime and Xenos GPU plugin. It is not a PS4 port.
+2. ReXGlue v0.10.0 currently selects Windows, Linux, and macOS platform families, not PS4.
+3. ReXGlue UI/input paths use SDL desktop facilities; Linux UI requires X11-XCB and Wayland. POSIX filesystem code includes desktop assumptions.
+4. Vulkan source exists, but this does not prove compatibility with the PS4 Vulkan loader, presentation, shaders, synchronization, or memory requirements.
+5. The previous MSYS2 CLANG64 build configured but failed in FFmpeg with missing crtversion.h. The likely cause is MSVC CRT configuration being compiled with a MinGW-targeting Clang. No fix is verified.
 
-## Documentation
+## Continuation documents
 
-- [Project status](docs/PROJECT_STATUS_2026-12-18.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Build and test](docs/BUILD_AND_TEST.md)
+- [Current status](docs/PROJECT_STATUS_2026-12-18.md)
+- [ReXGlue PS4 source audit](docs/REXGLUE_PS4_PLATFORM_AUDIT.md)
+- [Feasibility notes](docs/REXGLUE_PS4_FEASIBILITY.md)
 - [Roadmap](docs/ROADMAP.md)
-- [ReXGlue and PS4 feasibility notes](docs/REXGLUE_PS4_FEASIBILITY.md)
-- [Security and data handling](docs/SECURITY_AND_DATA.md)
-- [Test evidence matrix](docs/TEST_MATRIX.md)
+- [AI handoff and Claude prompt](docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md)
+- [Build and test notes](docs/BUILD_AND_TEST.md)
 
-## Safety, privacy, and legal boundaries
+## Intended development environment
 
-- Only inspect game material you are legally entitled to use.
-- Keep original ISO images and extracted dumps unchanged.
-- Never commit game images, proprietary assets, credentials, console keys, or machine-specific absolute paths.
-- Do not add DRM circumvention, unauthorized decryption, protected-key extraction, firmware modification, exploitation, or security-bypass functionality.
-- Treat parser output as untrusted input and enforce file-size, offset, and bounds checks.
-- Review third-party licenses before adopting code or dependencies.
+MSYS2 CLANG64, Python 3, Git for Windows/Git Bash, and Visual Studio Code. Do not install Visual Studio Build Tools just because the previous build failed. First isolate the dependency and prove whether a compatible CLANG64/MinGW configuration exists. If MSVC is genuinely required for a specific dependency, identify the exact component and smallest installation before asking the user.
 
-## Contribution standard
+## Engineering rules
 
-Every change should include:
-1. A concise description of the change.
-2. Exact build and test commands.
-3. Actual output or a clear statement that a test was not run.
-4. Synthetic fixtures for parser tests; never use proprietary game files in CI.
-5. A note about compatibility, portability, and security implications.
+- Preserve original game data; never commit game files, keys, credentials, or personal absolute paths.
+- Separate host-toolchain validation from PS4-target validation.
+- Never map PS4 to Linux just to bypass platform checks.
+- Prefer small compile gates and source inspection before large downloads.
+- Record exact commands, versions, logs, exit codes, changed paths, and commit hashes.
+- Mark untested items NOT RUN, BLOCKED, or UNKNOWN.
+- Use only legally obtained game data and documented interfaces.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
+## Definition of done
 
-## License
-
-The original project's license remains subject to maintainer decision. Do not assume that dependencies or external projects share this repository's licensing terms.
+A sample EBOOT is not completion. Completion means the Hulk game itself boots on the target PS4 and passes documented full-game tests for levels, rendering, audio, input, saves, stability, and performance.
