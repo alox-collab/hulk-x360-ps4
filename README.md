@@ -1,97 +1,61 @@
 # Hulk X360 PS4
 
-Research and development of a standalone Xbox 360 game inspection and compatibility toolchain focused on The Incredible Hulk (2008). The project investigates ISO and extracted-dump management, read-only validation, and experimental PlayStation 4 feasibility.
+Research and development of a standalone Xbox 360 inspection toolchain focused on **The Incredible Hulk (2008)**. The project currently prioritizes safe, read-only inspection of user-provided ISO images and extracted dumps. PlayStation 4 work is a separate feasibility-research track.
 
-> **Status: Research and architecture phase.** This project has not demonstrated Xbox 360-to-PS4 compatibility and does not claim a playable PS4 build.
+> **Current status:** research and architecture phase. No Xbox 360-to-PS4 compatibility, PS4 executable, installable package, or console gameplay has been demonstrated by this repository.
 
-## Target Environment
+## Scope
 
-- Original platform: Xbox 360
-- Game under study: The Incredible Hulk (2008)
-- Target console: PlayStation 4 Fat, CUH-11xx
-- Target firmware: 9.00
-- Homebrew environment: GoldHEN
-- Development host: Windows 10 on older Intel graphics hardware
-- Initial engineering focus: portable C++20 core, CLI, and automated tests
+- Register and inspect user-provided ISO images and extracted game directories.
+- Inventory files without modifying source data.
+- Calculate streaming hashes and produce reproducible reports.
+- Parse supported XEX metadata with explicit `UNKNOWN` results for unsupported fields.
+- Identify archive candidates without silently extracting or changing them.
+- Keep desktop inspection tools separate from any future console runtime.
 
-These details identify the intended test environment only; they do not establish compatibility.
+## Current command-line interface
 
-## Project Goals
-
-1. Manage user-provided Xbox 360 ISO images and extracted dumps.
-2. Inspect inputs without modifying original files.
-3. Inventory files and calculate hashes.
-4. Validate supported XEX metadata and report unavailable fields honestly.
-5. Identify and inventory archive candidates without extraction or modification.
-6. Generate JSON and Markdown reports from one shared data model.
-7. Keep desktop inspection separate from any future PS4 runtime work.
-8. Investigate ReXGlue-related approaches and PS4 toolchain requirements without assuming compatibility.
-
-## Current CLI
-
-The initial CLI supports a read-only inventory of an extracted directory:
-
-```sh
+```text
 hulk_x360_ps4 --version
 hulk_x360_ps4 --inventory <directory>
 ```
 
-The inventory prints relative file paths, sizes, and extensions. Symbolic links are skipped. The command does not extract, modify, hash, or upload source files. A non-zero exit status indicates an incomplete scan or invalid input.
+The inventory command reports relative paths, file sizes, and extensions. Symbolic links are skipped. It does not extract, modify, or upload game files. A successful inventory is not proof that an ISO is authentic or that the game is compatible with another platform.
 
-## Planned Components
+## Build
 
-- Input manager for ISO and extracted-directory registration.
-- Read-only inspection core for inventory, hashing, XEX metadata, and archive identification.
-- Validation engine with bounded parsing and explicit PASS/FAIL/WARNING/UNKNOWN results.
-- Local version manager for multiple input copies.
-- JSON and Markdown report generator.
-- CLI as the first usable interface.
-- Desktop GUI after core interfaces are stable and framework choices are tested locally.
-- Separate PS4 feasibility research track.
+This repository uses CMake and C++20. Build instructions must match the actual compiler and dependencies available on the host; see [docs/BUILD_AND_TEST.md](docs/BUILD_AND_TEST.md). Do not report a successful build unless the exact command and result have been recorded.
 
-## Safety and Legal Boundaries
+## Documentation
 
-- Inputs must be material the user is legally entitled to inspect.
-- Original ISO images and dumps remain unchanged.
-- Game images, dumps, copyrighted assets, credentials, and machine-specific absolute paths must never be committed.
-- DRM circumvention, unauthorized decryption, protected-key extraction, firmware modification, exploitation, and security bypasses are out of scope.
-- Inspection results are not proof of authenticity or runtime compatibility.
-- Third-party code and dependencies require license review before adoption.
+- [Project status](docs/PROJECT_STATUS_2026-12-18.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Build and test](docs/BUILD_AND_TEST.md)
+- [Roadmap](docs/ROADMAP.md)
+- [ReXGlue and PS4 feasibility notes](docs/REXGLUE_PS4_FEASIBILITY.md)
+- [Security and data handling](docs/SECURITY_AND_DATA.md)
+- [Test evidence matrix](docs/TEST_MATRIX.md)
 
-## Development Principles
+## Safety, privacy, and legal boundaries
 
-- C++20 and CMake for the portable core.
-- Read-only input handling by default.
-- Explicit bounds checks for binary parsing.
-- Streaming hashes for large files.
-- Structured, privacy-conscious logs.
-- Synthetic fixtures for parser tests; no proprietary game files in CI.
-- Linux and Windows CI where practical.
-- Never claim build, test, or console success without recorded results.
+- Only inspect game material you are legally entitled to use.
+- Keep original ISO images and extracted dumps unchanged.
+- Never commit game images, proprietary assets, credentials, console keys, or machine-specific absolute paths.
+- Do not add DRM circumvention, unauthorized decryption, protected-key extraction, firmware modification, exploitation, or security-bypass functionality.
+- Treat parser output as untrusted input and enforce file-size, offset, and bounds checks.
+- Review third-party licenses before adopting code or dependencies.
 
-## Roadmap
+## Contribution standard
 
-1. Architecture and repository foundation.
-2. ISO and extracted-dump registration with safe inventory.
-3. Hashing, XEX metadata inspection, archive inventory, and reports.
-4. Desktop GUI framework evaluation and implementation.
-5. Separate PS4 feasibility study and, only if justified, controlled compatibility experiments.
+Every change should include:
+1. A concise description of the change.
+2. Exact build and test commands.
+3. Actual output or a clear statement that a test was not run.
+4. Synthetic fixtures for parser tests; never use proprietary game files in CI.
+5. A note about compatibility, portability, and security implications.
 
-## Licensing
+See [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
 
-The license for original project code is not finalized in this research phase. MIT is the preferred starting point for independently written code, subject to dependency and contribution review. Do not copy GPL-licensed source unless the maintainer explicitly accepts the resulting obligations.
+## License
 
-## Repository
-
-- Default branch: main
-- Active development branch: develop
-- Source code, filenames, commit messages, and repository documentation are maintained in English.
-
-## Project Health and Contribution
-
-- [Current implementation status](docs/project-status.md)
-- [Architecture proposal](docs/architecture-proposal.md)
-- [Contribution guide](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-
-Use the GitHub issue templates for bugs and feature proposals. Pull requests should include exact test commands and results.
+The original project's license remains subject to maintainer decision. Do not assume that dependencies or external projects share this repository's licensing terms.
