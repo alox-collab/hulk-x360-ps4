@@ -58,5 +58,42 @@ int main() {
         return 1;
     }
 
+    // Symlink creation is not permitted on every host (notably some Windows
+    // configurations). Exercise the behavior whenever the host allows it.
+    std::error_code symlink_ec;
+    const auto file_link = temp.path() / "file-link";
+    fs::create_symlink(temp.path() / "root.txt", file_link, symlink_ec);
+    const bool file_link_created = !symlink_ec;
+
+    symlink_ec.clear();
+    const auto directory_link = temp.path() / "directory-link";
+    fs::create_directory_symlink(temp.path() / "nested", directory_link, symlink_ec);
+    const bool directory_link_created = !symlink_ec;
+
+    const auto linked_result = hulk::inventory_directory(temp.path());
+    const auto expected_skipped =
+        static_cast<std::size_t>(file_link_created) +
+        static_cast<std::size_t>(directory_link_created);
+    if (!linked_result.complete || linked_result.skipped_symlinks != expected_skipped ||
+        linked_result.entries.size() != 2) {
+        std::cerr << "Symlinks must be skipped without changing the regular-file inventory\n";
+        return 1;
+    }
+
+    symlink_ec.clear();
+    const auto root_link = temp.path().parent_path() /
+        (temp.path().filename().string() + "-root-link");
+    fs::create_directory_symlink(temp.path(), root_link, symlink_ec);
+    if (!symlink_ec) {
+        const auto linked_root_result = hulk::inventory_directory(root_link);
+        std::error_code cleanup_ec;
+        fs::remove(root_link, cleanup_ec);
+        if (linked_root_result.complete || !linked_root_result.entries.empty() ||
+            linked_root_result.errors.empty()) {
+            std::cerr << "A symbolic-link root must be rejected\n";
+            return 1;
+        }
+    }
+
     return 0;
 }
