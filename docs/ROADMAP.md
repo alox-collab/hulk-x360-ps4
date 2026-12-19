@@ -10,6 +10,13 @@ A checkbox is complete only when code and reproducible evidence exist.
 - [x] Publish progress dashboard.
 - [ ] Revalidate local environment versions and exact checkout commits.
 
+## Phase 0b — XenonRecomp track (added 2026-12-19)
+- [x] Harden upstream XenonRecomp loader/analyser with bounds checks (patch sets in `tools/xenonrecomp-hardening/`).
+- [x] Tests on Windows MSYS2 CLANG64: 7/7 pass (synthetic data).
+- [x] Read-only `XexReport`; real Hulk header passes metadata stages.
+- [ ] Maintainer decision on decryption policy (A: never, B: user-supplied prepared file, C: upstream loader on own copy; not implemented here).
+- [ ] Sanitizer run; unit tests for `Recompiler::Analyse()`.
+
 ## Phase 1 — host build reproducibility
 - [ ] Record Windows, MSYS2 packages, Python, Git, VS Code, CMake, Ninja, Clang and LLD versions.
 - [ ] Record exact Hulk and ReXGlue commits and submodule revisions.
@@ -19,6 +26,7 @@ A checkbox is complete only when code and reproducible evidence exist.
 - [ ] If MSVC is unavoidable, document exact component and minimum install before requesting it.
 
 ## Phase 2 — PS4 toolchain validation
+- [x] Toolchain chosen: OpenOrbis (public, no Sony SDK); guide in `docs/M0_OPENORBIS_GUIDE.md`.
 - [ ] Verify current maintained PS4 homebrew toolchain, host support, target triple, compiler, linker, headers/stubs and packager.
 - [ ] Build its smallest documented sample.
 - [ ] Record artifact type and exact logs.
@@ -67,6 +75,8 @@ A checkbox is complete only when code and reproducible evidence exist.
 - [ ] Profile frame pacing, memory, loading and stability.
 - [ ] Publish only with full-game results and known limitations.
 
-## Current gate
+## Current gate (updated 2026-12-19)
+
+M0 (OpenOrbis `hello_world` on the PS4) then M1 (`hulk_probe`). Earlier text follows.
 
 Phase 1 / Phase 2 preparation. Source audit and handoff documentation are complete. No PS4 sample build is recorded, no PS4 runtime port has started, and playable Hulk port progress remains 0%.
