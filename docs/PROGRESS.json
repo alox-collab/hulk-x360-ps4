@@ -1,6 +1,6 @@
 {
   "project": "The Incredible Hulk (2008) Xbox 360 to PS4",
-  "updated": "2026-12-19",
+  "updated": "2026-12-20",
   "goal": "Full-game PS4 homebrew port with a purpose-built EBOOT/PKG and verified gameplay",
   "playable_port_percent": 0,
   "workstreams": {
@@ -50,7 +50,7 @@
     },
     "ps4_toolchain_validation_m0": {
       "percent": 10,
-      "state": "openorbis_selected_hello_world_not_built"
+      "state": "env_check_script_written_sandbox_only_toolchain_not_installed"
     },
     "ps4_hardware_probe_m1": {
       "percent": 5,
@@ -63,7 +63,7 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "M0: build OpenOrbis hello_world on Windows and run it on PS4 9.00 with GoldHEN; then M1 hulk_probe. Maintainer decision on decryption policy still open.",
+  "next_gate": "M0: install OpenOrbis on Windows (run tools/ps4-m0/check-m0-env.sh first), build hello_world, run it on PS4 9.00 with GoldHEN; then M1 hulk_probe. Maintainer decision on decryption policy still open.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
@@ -71,7 +71,9 @@
     "status": "docs/PROJECT_STATUS_2026-12-18.md",
     "test_results": "docs/TEST_RESULTS_2026-12-19.md",
     "status_2026_12_19": "docs/PROJECT_STATUS_2026-12-19.md",
-    "xenonrecomp_tools": "tools/xenonrecomp-hardening/"
+    "xenonrecomp_tools": "tools/xenonrecomp-hardening/",
+    "m0_guide": "docs/M0_OPENORBIS_GUIDE.md",
+    "m0_env_check": "tools/ps4-m0/check-m0-env.sh"
   },
   "claims": {
     "hulk_eboot_exists": false,
@@ -81,6 +83,7 @@
     "xenonrecomp_patches_windows_tests_pass": true,
     "real_hulk_xex_loaded_or_decrypted": false,
     "ps4_hello_world_built": false,
-    "hulk_probe_run_on_ps4": false
+    "hulk_probe_run_on_ps4": false,
+    "patch_0005_windows_tests_pass": true
   }
 }

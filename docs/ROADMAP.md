@@ -26,6 +26,7 @@ A checkbox is complete only when code and reproducible evidence exist.
 - [ ] If MSVC is unavoidable, document exact component and minimum install before requesting it.
 
 ## Phase 2 — PS4 toolchain validation
+- [x] Toolchain chosen: OpenOrbis (public, no Sony SDK); guide in `docs/M0_OPENORBIS_GUIDE.md`.
 - [ ] Verify current maintained PS4 homebrew toolchain, host support, target triple, compiler, linker, headers/stubs and packager.
 - [ ] Build its smallest documented sample.
 - [ ] Record artifact type and exact logs.

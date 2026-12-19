@@ -2,7 +2,7 @@
 
 **Goal:** full-game port of the Xbox 360 version to PS4 homebrew, culminating in a purpose-built EBOOT/PKG and verified gameplay.
 
-> **Truth today:** playable PS4 port is 0% (last updated 2026-12-19). No Hulk EBOOT, PKG, console boot, or gameplay has been produced. Research and documentation are real progress, but are not a working port.
+> **Truth today:** playable PS4 port is 0% (last updated 2026-12-20). No Hulk EBOOT, PKG, console boot, or gameplay has been produced. Research and documentation are real progress, but are not a working port.
 
 ## Progress dashboard
 
@@ -13,7 +13,7 @@
 | MSYS2 CLANG64 build failure diagnosis | 100% | Failure recorded; fix unverified |
 | XenonRecomp hardening patches (bounds checks, tests) | 100% | Done; 7/7 tests pass on Windows (synthetic data) |
 | Read-only XEX metadata inspector (`XexReport`) | 100% | Done; real Hulk header passes both stages (metadata only) |
-| PS4 toolchain validation (M0) | 10% | OpenOrbis chosen; `hello_world` not built yet |
+| PS4 toolchain validation (M0) | 10% | OpenOrbis chosen; [M0 guide](docs/M0_OPENORBIS_GUIDE.md) and read-only env check written; toolchain not installed, `hello_world` not built |
 | PS4 hardware probe (M1) | 5% | `hulk_probe.c` written; Linux-tested only, not built for or run on PS4 |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
 | Xbox runtime/kernel services on PS4 | 0% | Not implemented |
@@ -40,6 +40,19 @@ The deliverable is the complete game, not a hello-world EBOOT, launcher, menu-on
 - **Decryption policy:** this project implements no decryption and does not run the real game code through any loader. The real payload is encrypted, so the code inside is still unseen. A maintainer decision is open: see [status](docs/PROJECT_STATUS_2026-12-19.md).
 - Still true: no EBOOT, no PKG, no PS4 run. Next gate is **M0** (build and run the OpenOrbis `hello_world` on the PS4), then **M1** (`hulk_probe` hardware numbers).
 
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `src/`, `include/`, `tests/` | Windows-native inspector (read-only inventory); no game data is read or stored |
+| `tools/xenonrecomp-hardening/` | XenonRecomp patch sets (phases 1-3), scripts, `XexReport`, `ps4-probe/hulk_probe.c`, reports |
+| `tools/ps4-m0/` | Read-only host check for PS4 milestone M0 |
+| `docs/` | Status, roadmap, test results, audits, M0 guide, AI handoff |
+
+## Test environment (maintainer)
+
+Windows 10 22H2, MSYS2 CLANG64 (CMake, Ninja, Clang). Target console: PS4 CUH-11xx on firmware 9.00 with GoldHEN (9.00 is in GoldHEN's published list of supported firmware). Free tools only. Personal-use research; no game files, keys or console identifiers are stored in this repository.
+
 ## Findings so far
 
 1. Hulk upstream CMake requests the ReXGlue runtime and Xenos GPU plugin. It is not a PS4 port.
@@ -52,6 +65,7 @@ The deliverable is the complete game, not a hello-world EBOOT, launcher, menu-on
 
 - [Current status (2026-12-19)](docs/PROJECT_STATUS_2026-12-19.md)
 - [Test results (2026-12-19)](docs/TEST_RESULTS_2026-12-19.md)
+- [M0 guide: OpenOrbis hello_world](docs/M0_OPENORBIS_GUIDE.md)
 - [XenonRecomp hardening tools](tools/xenonrecomp-hardening/README.md)
 - [PS4 toolchain and milestones M0-M3](tools/xenonrecomp-hardening/phase2/docs/PS4_TOOLCHAIN_AND_MILESTONES.md)
 - [Status 2026-12-18 (earlier)](docs/PROJECT_STATUS_2026-12-18.md)
