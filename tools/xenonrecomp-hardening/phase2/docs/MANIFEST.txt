@@ -1,0 +1,10 @@
+Phase 2 package (on top of phase 1)
+  hulk-phase2-vs-phase1.diff                   unified diff against the phase-1-applied tree (LF, plain text)
+  patches/phase2-crlf/0001..0004               for your CRLF working tree
+  patches/phase2-lf/0001..0004                 same, LF
+  scripts/phase2-check.sh                      dry run, changes nothing
+  scripts/phase2-apply.sh                      all-or-nothing, refuses on main/master/develop, backup first, no commit
+  scripts/test.sh, scripts/lib.sh
+  ps4-probe/hulk_probe.c, README.md            portable diagnostic program (Linux-tested only)
+  docs/PHASE2_REPORT.md, docs/PS4_TOOLCHAIN_AND_MILESTONES.md
+Changed/added source files: XenonAnalyse/function.cpp, XenonRecomp/recompiler.cpp, XenonAnalyse/xex_report.cpp (new), XenonAnalyse/CMakeLists.txt, XenonTests/CMakeLists.txt, XenonTests/function_analyze_test.cpp (new), XenonTests/xex_report_test.cpp (new)

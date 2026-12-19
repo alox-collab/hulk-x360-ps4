@@ -1,0 +1,151 @@
+From afebe3b6ee85b311930d599d252fea47a7f11f7e Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 01:23:57 +0330
+Subject: [PATCH 3/6] analyse: ReadTable/ScanTable/SearchMask bounds, CLI error
+ handling
+
+---
+ XenonAnalyse/main.cpp | 68 ++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 54 insertions(+), 14 deletions(-)
+
+diff --git a/XenonAnalyse/main.cpp b/XenonAnalyse/main.cpp
+index f75b776..1686186 100644
+--- a/XenonAnalyse/main.cpp
++++ b/XenonAnalyse/main.cpp
+@@ -1,4 +1,6 @@
+ #include <cassert>
++#include <cstdint>
++#include <cstdio>
+ #include <iterator>
+ #include <file.h>
+ #include <disasm.h>
+@@ -21,17 +23,35 @@ struct SwitchTable
+     uint32_t type{};
+ };
+ 
+-void ReadTable(Image& image, SwitchTable& table)
++// Returns false (leaving table.labels untouched) if any byte that would be read lies outside the image
++bool ReadTable(Image& image, SwitchTable& table)
+ {
+     uint32_t pOffset;
+     ppc_insn insn;
+-    auto* code = (uint32_t*)image.Find(table.base);
++
++    size_t codeInsns, elemSize;
++    switch (table.type)
++    {
++    case SWITCH_ABSOLUTE:    codeInsns = 2; elemSize = 4; break;
++    case SWITCH_COMPUTED:    codeInsns = 6; elemSize = 1; break;
++    case SWITCH_BYTEOFFSET:  codeInsns = 5; elemSize = 1; break;
++    case SWITCH_SHORTOFFSET: codeInsns = 6; elemSize = 2; break;
++    default: return false;
++    }
++
++    auto* code = (uint32_t*)image.Find(table.base, codeInsns * 4);
++    if (code == nullptr)
++        return false;
+     ppc::Disassemble(code, table.base, insn);
+     pOffset = insn.operands[1] << 16;
+ 
+     ppc::Disassemble(code + 1, table.base + 4, insn);
+     pOffset += insn.operands[2];
+ 
++    if (table.labels.size() > SIZE_MAX / elemSize ||
++        (!table.labels.empty() && image.Find(pOffset, table.labels.size() * elemSize) == nullptr))
++        return false;
++
+     if (table.type == SWITCH_ABSOLUTE)
+     {
+         const auto* offsets = (be<uint32_t>*)image.Find(pOffset);
+@@ -99,13 +119,16 @@ void ReadTable(Image& image, SwitchTable& table)
+     {
+         assert(false);
+     }
++
++    return true;
+ }
+ 
+-void ScanTable(const uint32_t* code, size_t base, SwitchTable& table)
++// wordsBefore = number of 4-byte words that exist before `code` inside the same section buffer
++void ScanTable(const uint32_t* code, size_t base, SwitchTable& table, size_t wordsBefore)
+ {
+     ppc_insn insn;
+     uint32_t cr{ (uint32_t)-1 };
+-    for (int i = 0; i < 32; i++)
++    for (size_t i = 0; i < 32 && i <= wordsBefore; i++)
+     {
+         ppc::Disassemble(&code[-i], base - (4 * i), insn);
+         if (insn.opcode == nullptr)
+@@ -146,12 +169,12 @@ void MakeMask(const uint32_t* instructions, size_t count)
+ 
+ void* SearchMask(const void* source, const uint32_t* compare, size_t compareCount, size_t size)
+ {
+-    assert(size % 4 == 0);
+     uint32_t* src = (uint32_t*)source;
+-    size_t count = size / 4;
++    size_t count = size / 4; // any trailing partial word is ignored
+     ppc_insn insn;
+ 
+-    for (size_t i = 0; i < count; i++)
++    // the whole pattern must fit inside the buffer: never read src[i + c] past count
++    for (size_t i = 0; i + compareCount <= count; i++)
+     {
+         size_t c = 0;
+         for (c = 0; c < compareCount; c++)
+@@ -185,8 +208,8 @@ int main(int argc, char** argv)
+ {
+     if (argc < 3)
+     {
+-        printf("Usage: XenonAnalyse [input XEX file path] [output jump table TOML file path]");
+-        return EXIT_SUCCESS;
++        fprintf(stderr, "Usage: XenonAnalyse [input XEX file path] [output jump table TOML file path]\n");
++        return EXIT_FAILURE;
+     }
+ 
+     const auto file = LoadFile(argv[1]);
+@@ -246,14 +269,20 @@ if (image.data == nullptr || image.sections.empty())
+                     {
+                         SwitchTable table{};
+                         table.type = type;
+-                        ScanTable((uint32_t*)data, base + (data - dataStart), table);
++                        ScanTable((uint32_t*)data, base + (data - dataStart), table, size_t(data - dataStart) / 4);
+ 
+                         // fmt::println("{:X} ; jmptable - {}", base + (data - dataStart), table.labels.size());
+                         if (table.base != 0)
+                         {
+-                            ReadTable(image, table);
+-                            printTable(table);
+-                            switches.emplace_back(std::move(table));
++                            if (ReadTable(image, table))
++                            {
++                                printTable(table);
++                                switches.emplace_back(std::move(table));
++                            }
++                            else
++                            {
++                                fmt::println("WARNING: skipping jump table at {:X}: code or table data is outside the image", table.base);
++                            }
+                         }
+ 
+                         data += 4;
+@@ -318,8 +347,19 @@ if (image.data == nullptr || image.sections.empty())
+     scanPattern(offsetSwitch, std::size(offsetSwitch), SWITCH_BYTEOFFSET);
+     scanPattern(wordOffsetSwitch, std::size(wordOffsetSwitch), SWITCH_SHORTOFFSET);
+ 
+-    std::ofstream f(argv[2]);
++    std::ofstream f(argv[2], std::ios::binary);
++    if (!f.is_open())
++    {
++        fprintf(stderr, "ERROR: cannot open output file for writing\n");
++        return 3;
++    }
+     f.write(out.data(), out.size());
++    f.flush();
++    if (!f)
++    {
++        fprintf(stderr, "ERROR: failed writing output file\n");
++        return 3;
++    }
+ 
+     return EXIT_SUCCESS;
+ }

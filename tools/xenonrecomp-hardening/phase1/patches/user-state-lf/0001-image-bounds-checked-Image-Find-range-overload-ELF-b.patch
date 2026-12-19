@@ -1,0 +1,133 @@
+From e1eed81c9d7a2dd93a62acdd4720e519a903aaab Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 01:23:57 +0330
+Subject: [PATCH 1/6] image: bounds-checked Image::Find range overload, ELF
+ bounds
+
+---
+ XenonUtils/image.cpp | 58 +++++++++++++++++++++++++++++++++++++++++---
+ XenonUtils/image.h   | 14 +++++++++--
+ 2 files changed, 67 insertions(+), 5 deletions(-)
+
+diff --git a/XenonUtils/image.cpp b/XenonUtils/image.cpp
+index d7eeffd..3dfc125 100644
+--- a/XenonUtils/image.cpp
++++ b/XenonUtils/image.cpp
+@@ -31,6 +31,31 @@ const void* Image::Find(size_t address) const
+     return section->data + (address - section->base);
+ }
+ 
++const void* Image::Find(size_t address, size_t length) const
++{
++    if (length == 0)
++        return nullptr;
++
++    const auto it = sections.upper_bound(address);
++    if (it == sections.begin())
++        return nullptr;
++
++    const auto& section = *std::prev(it);
++    if (section.data == nullptr)
++        return nullptr;
++
++    // upper_bound guarantees section.base <= address
++    const size_t offset = address - section.base;
++    if (offset >= section.size)
++        return nullptr;
++
++    // offset < size, so this subtraction cannot underflow and no addition can overflow
++    if (length > static_cast<size_t>(section.size) - offset)
++        return nullptr;
++
++    return section.data + offset;
++}
++
+ const Section* Image::Find(const std::string_view& name) const
+ {
+     for (const auto& section : sections)
+@@ -65,9 +90,22 @@ Image Image::ParseImage(const uint8_t* data, size_t size)
+ 
+ Image ElfLoadImage(const uint8_t* data, size_t size)
+ {
++    if (size < sizeof(elf32_hdr))
++        return {};
++
+     const auto* header = (elf32_hdr*)data;
+     assert(header->e_ident[EI_DATA] == 2);
+ 
++    // Validate table extents (64-bit math: no overflow) before any table is dereferenced
++    {
++        const uint64_t shoff = ByteSwap(header->e_shoff), phoff = ByteSwap(header->e_phoff);
++        const uint64_t shnum = ByteSwap(header->e_shnum), phnum = ByteSwap(header->e_phnum);
++        if (shoff + shnum * sizeof(elf32_shdr) > size || phoff + phnum * sizeof(elf32_phdr) > size)
++            return {};
++        if (shnum == 0 || ByteSwap(header->e_shstrndx) >= shnum)
++            return {};
++    }
++
+     Image image{};
+     image.size = size;
+     image.data = std::make_unique<uint8_t[]>(size);
+@@ -91,6 +129,9 @@ Image ElfLoadImage(const uint8_t* data, size_t size)
+         }
+     }
+ 
++    const size_t fileSize = size;
++    if (ByteSwap(sections[stringTableIndex].sh_offset) >= fileSize)
++        return {};
+     auto* stringTable = reinterpret_cast<const char*>(data + ByteSwap(sections[stringTableIndex].sh_offset));
+ 
+     for (size_t i = 0; i < numSections; i++)
+@@ -108,11 +149,22 @@ Image ElfLoadImage(const uint8_t* data, size_t size)
+             flags |= SectionFlags_Code;
+         }
+ 
+-        auto* name = section.sh_name != 0 ? stringTable + ByteSwap(section.sh_name) : nullptr;
++        const char* name = "";
++        if (section.sh_name != 0)
++        {
++            const uint64_t nameOffset = uint64_t(ByteSwap(sections[stringTableIndex].sh_offset)) + ByteSwap(section.sh_name);
++            if (nameOffset >= fileSize || memchr(data + nameOffset, 0, fileSize - nameOffset) == nullptr)
++                continue; // unterminated or out-of-range name
++            name = reinterpret_cast<const char*>(data + nameOffset);
++        }
+         const auto rva = ByteSwap(section.sh_addr) - image.base;
+-        const auto size = ByteSwap(section.sh_size);
++        const auto sectionSize = ByteSwap(section.sh_size);
++        const uint64_t sectionOffset = ByteSwap(section.sh_offset);
++
++        if (sectionOffset + sectionSize > fileSize)
++            continue; // section contents are not inside the file
+ 
+-        image.Map(name, rva, size, flags, image.data.get() + ByteSwap(section.sh_offset));
++        image.Map(name, rva, sectionSize, flags, image.data.get() + sectionOffset);
+     }
+ 
+     return image;
+diff --git a/XenonUtils/image.h b/XenonUtils/image.h
+index ae35ebe..c4a701d 100644
+--- a/XenonUtils/image.h
++++ b/XenonUtils/image.h
+@@ -27,10 +27,20 @@ struct Image
+ 
+     /**
+      * \param address Virtual Address
+-     * \return Pointer to image owned data
++     * \return Pointer to image owned data, or nullptr if the address is not
++     *         inside any mapped section
+      */
+     const void* Find(size_t address) const;
+-const void* Find(size_t address, size_t length) const;
++
++    /**
++     * \brief Bounds-checked lookup of a byte range
++     * \param address Virtual Address of the first byte
++     * \param length Number of bytes that will be accessed
++     * \return Pointer to image owned data, or nullptr if length is 0, the
++     *         range is not fully contained in one single section, the section
++     *         has no data, or the arithmetic would overflow
++     */
++    const void* Find(size_t address, size_t length) const;
+ 
+     /**
+      * \param name Name of section

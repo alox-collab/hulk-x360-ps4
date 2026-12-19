@@ -1,0 +1,431 @@
+From f5ba3072aff5bf734b185a5c0fb61dec30c08bc6 Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 01:23:57 +0330
+Subject: [PATCH 2/6] xex: metadata-only preflight, stage-2 structural checks,
+ PE/section/import/thunk bounds
+
+---
+ XenonUtils/CMakeLists.txt    |   1 +
+ XenonUtils/xex.cpp           |  83 +++++++++++++-
+ XenonUtils/xex_preflight.cpp | 208 +++++++++++++++++++++++++++++++++++
+ XenonUtils/xex_preflight.h   |  35 ++++++
+ 4 files changed, 322 insertions(+), 5 deletions(-)
+ create mode 100644 XenonUtils/xex_preflight.cpp
+ create mode 100644 XenonUtils/xex_preflight.h
+
+diff --git a/XenonUtils/CMakeLists.txt b/XenonUtils/CMakeLists.txt
+index 1807323..080c85d 100644
+--- a/XenonUtils/CMakeLists.txt
++++ b/XenonUtils/CMakeLists.txt
+@@ -3,6 +3,7 @@ project("XenonUtils")
+ add_library(XenonUtils
+     "disasm.cpp" 
+     "xex.cpp" 
++    "xex_preflight.cpp"
+     "image.cpp" 
+     "xdbf_wrapper.cpp"
+     "xex_patcher.cpp"
+diff --git a/XenonUtils/xex.cpp b/XenonUtils/xex.cpp
+index 4e79042..119a9f7 100644
+--- a/XenonUtils/xex.cpp
++++ b/XenonUtils/xex.cpp
+@@ -1,6 +1,8 @@
+ #include "xex.h"
+ #include "image.h"
++#include "xex_preflight.h"
+ #include <cassert>
++#include <cstdio>
+ #include <cstring>
+ #include <vector>
+ #include <unordered_map>
+@@ -126,6 +128,15 @@ std::unordered_map<size_t, const char*> XboxKernelExports =
+ 
+ Image Xex2LoadImage(const uint8_t* data, size_t dataSize)
+ {
++    // Metadata-only structural checks (header, file-format info, compression table, imports).
++    // They run before any key, decryption or decompression code and never touch the payload bytes.
++    std::string preflightError;
++    if (!Xex2PreflightPayload(data, dataSize, &preflightError))
++    {
++        fprintf(stderr, "ERROR: invalid XEX structure: %s\n", preflightError.c_str());
++        return {};
++    }
++
+     auto* header = reinterpret_cast<const Xex2Header*>(data);
+     auto* security = reinterpret_cast<const Xex2SecurityInfo*>(data + header->securityOffset);
+     const auto* fileFormatInfo = reinterpret_cast<const Xex2OptFileFormatInfo*>(getOptHeaderPtr(data, XEX_HEADER_FILE_FORMAT_INFO));
+@@ -213,10 +224,20 @@ Image Xex2LoadImage(const uint8_t* data, size_t dataSize)
+             p = exeBuffer;
+             d = compressBuffer.get();
+ 
++            const uint8_t* const exeEnd = exeBuffer + exeLength;
++            const uint8_t* const compressEnd = compressBuffer.get() + exeLength;
++
+             uint8_t blockCalcedDigest[0x14];
+             while (blocks->blockSize) 
+             {
+-                const uint8_t* pNext = p + blocks->blockSize;
++                // each block starts with a 24-byte header (next size + hash) followed by 2-byte-prefixed chunks
++                const size_t blockSize = blocks->blockSize;
++                if (blockSize < sizeof(Xex2CompressedBlockInfo) + 2 || blockSize > size_t(exeEnd - p))
++                {
++                    fprintf(stderr, "ERROR: compressed block exceeds payload\n");
++                    return {};
++                }
++                const uint8_t* pNext = p + blockSize;
+                 const auto* nextBlock = (const Xex2CompressedBlockInfo*)p;
+ 
+                 s.reset();
+@@ -231,12 +252,22 @@ Image Xex2LoadImage(const uint8_t* data, size_t dataSize)
+ 
+                 while (true) 
+                 {
++                    if (pNext - p < 2)
++                    {
++                        fprintf(stderr, "ERROR: compressed chunk header outside block\n");
++                        return {};
++                    }
+                     const size_t chunkSize = (p[0] << 8) | p[1];
+                     p += 2;
+ 
+                     if (!chunkSize)
+                         break;
+ 
++                    if (chunkSize > size_t(pNext - p) || chunkSize > size_t(compressEnd - d))
++                    {
++                        fprintf(stderr, "ERROR: compressed chunk exceeds block\n");
++                        return {};
++                    }
+                     memcpy(d, p, chunkSize);
+                     p += chunkSize;
+                     d += chunkSize;
+@@ -257,12 +288,40 @@ Image Xex2LoadImage(const uint8_t* data, size_t dataSize)
+         }
+     }
+ 
++    // The output buffer must exist and hold at least the declared image size
++    if (result == nullptr || imageSize < security->imageSize)
++    {
++        fprintf(stderr, "ERROR: image data missing or smaller than declared image size\n");
++        return {};
++    }
++
+     image.data = std::move(result);
+     image.size = security->imageSize;
+ 
+-    // Map image
++    // Validate the embedded PE structure before any pointer into it is formed
++    const size_t peSize = image.size;
++    if (peSize < sizeof(IMAGE_DOS_HEADER))
++    {
++        fprintf(stderr, "ERROR: image smaller than DOS header\n");
++        return {};
++    }
+     const auto* dosHeader = reinterpret_cast<IMAGE_DOS_HEADER*>(image.data.get());
+-    const auto* ntHeaders = reinterpret_cast<IMAGE_NT_HEADERS32*>(image.data.get() + dosHeader->e_lfanew);
++    const uint64_t ntOffset = dosHeader->e_lfanew;
++    if (ntOffset > peSize || peSize - ntOffset < sizeof(IMAGE_NT_HEADERS32))
++    {
++        fprintf(stderr, "ERROR: NT headers outside image\n");
++        return {};
++    }
++    const auto* ntHeaders = reinterpret_cast<IMAGE_NT_HEADERS32*>(image.data.get() + ntOffset);
++    {
++        const uint64_t tableOffset = ntOffset + sizeof(IMAGE_NT_HEADERS32);
++        const uint64_t tableBytes = uint64_t(ntHeaders->FileHeader.NumberOfSections) * sizeof(IMAGE_SECTION_HEADER);
++        if (tableOffset > peSize || tableBytes > peSize - tableOffset)
++        {
++            fprintf(stderr, "ERROR: section table outside image\n");
++            return {};
++        }
++    }
+ 
+     image.base = security->loadAddress;
+     const void* xex2BaseAddressPtr = getOptHeaderPtr(data, XEX_HEADER_IMAGE_BASE_ADDRESS);
+@@ -289,7 +348,16 @@ Image Xex2LoadImage(const uint8_t* data, size_t dataSize)
+             flags |= SectionFlags_Code;
+         }
+ 
+-        image.Map(reinterpret_cast<const char*>(section.Name), section.VirtualAddress, 
++        // section data must lie inside the image buffer
++        if (section.VirtualAddress > peSize || section.Misc.VirtualSize > peSize - section.VirtualAddress)
++        {
++            fprintf(stderr, "ERROR: section %zu extends outside the image\n", i);
++            return {};
++        }
++
++        // Name is an 8-byte field that is NOT guaranteed to be NUL-terminated
++        std::string_view sectionName(reinterpret_cast<const char*>(section.Name), strnlen(reinterpret_cast<const char*>(section.Name), IMAGE_SIZEOF_SHORT_NAME));
++        image.Map(sectionName, section.VirtualAddress, 
+             section.Misc.VirtualSize, flags, image.data.get() + section.VirtualAddress);
+     }
+ 
+@@ -326,7 +394,12 @@ Image Xex2LoadImage(const uint8_t* data, size_t dataSize)
+ 
+             for (size_t im = 0; im < library->numberOfImports; im++)
+             {
+-                auto originalThunk = (Xex2ThunkData*)image.Find(descriptors[im].firstThunk);
++                auto originalThunk = (Xex2ThunkData*)image.Find(descriptors[im].firstThunk, sizeof(Xex2ThunkData));
++                if (originalThunk == nullptr)
++                {
++                    fprintf(stderr, "WARNING: import thunk at %X is outside the image; skipping\n", (unsigned)(uint32_t)descriptors[im].firstThunk);
++                    continue;
++                }
+                 auto originalData = originalThunk;
+                 originalData->data = ByteSwap(originalData->data);
+ 
+diff --git a/XenonUtils/xex_preflight.cpp b/XenonUtils/xex_preflight.cpp
+new file mode 100644
+index 0000000..58e1af7
+--- /dev/null
++++ b/XenonUtils/xex_preflight.cpp
+@@ -0,0 +1,208 @@
++#include "xex_preflight.h"
++#include "xex.h"
++#include <cstring>
++
++namespace
++{
++    bool Fail(std::string* error, const char* msg)
++    {
++        if (error) *error = msg;
++        return false;
++    }
++
++    // payload extent in bytes for an optional-header entry, or false if it cannot be determined
++    // from the table alone. Sets inlineValue for immediate entries.
++    bool EntryExtent(const uint8_t* data, size_t headerLimit, uint32_t key, uint32_t value,
++                     bool& inlineValue, size_t& offset, size_t& extent)
++    {
++        const uint32_t kind = key & 0xFF;
++        inlineValue = (kind == 0 || kind == 1);
++        if (inlineValue)
++            return true;
++
++        offset = value;
++        if (offset > headerLimit || headerLimit - offset < 4)
++            return false;
++
++        if (kind == 0xFF)
++        {
++            // size-prefixed blob; the first dword is the total size including itself
++            const uint8_t* p = data + offset;
++            const uint32_t size = (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
++            if (size < 4)
++                return false;
++            extent = size;
++        }
++        else
++        {
++            extent = size_t(kind) * 4;
++        }
++        return extent <= headerLimit - offset;
++    }
++}
++
++bool Xex2PreflightHeader(const uint8_t* data, size_t dataSize, std::string* error, const Xex2PreflightLimits* limitsIn)
++{
++    const Xex2PreflightLimits limits = limitsIn ? *limitsIn : Xex2PreflightLimits{};
++    if (data == nullptr)
++        return Fail(error, "null buffer");
++    if (dataSize < sizeof(Xex2Header))
++        return Fail(error, "buffer smaller than XEX2 header");
++
++    const auto* header = reinterpret_cast<const Xex2Header*>(data);
++    if (header->magic != 0x58455832) // 'XEX2'
++        return Fail(error, "bad magic");
++
++    const uint32_t headerSize = header->headerSize;
++    const uint32_t securityOffset = header->securityOffset;
++    const uint32_t headerCount = header->headerCount;
++
++    if (headerSize < sizeof(Xex2Header) || headerSize > limits.maxHeaderSize)
++        return Fail(error, "headerSize out of range");
++    if (headerSize > dataSize)
++        return Fail(error, "headerSize exceeds buffer");
++    if (headerCount > limits.maxOptHeaders)
++        return Fail(error, "too many optional headers");
++
++    const size_t tableEnd = sizeof(Xex2Header) + size_t(headerCount) * sizeof(Xex2OptHeader);
++    if (tableEnd > headerSize)
++        return Fail(error, "optional-header table exceeds headerSize");
++
++    if (securityOffset < tableEnd || securityOffset > headerSize ||
++        headerSize - securityOffset < sizeof(Xex2SecurityInfo))
++        return Fail(error, "security block outside header");
++
++    const auto* security = reinterpret_cast<const Xex2SecurityInfo*>(data + securityOffset);
++    const uint32_t imageSize = security->imageSize;
++    if (imageSize == 0 || imageSize > limits.maxImageSize)
++        return Fail(error, "imageSize out of range");
++
++    const auto* opt = reinterpret_cast<const Xex2OptHeader*>(data + sizeof(Xex2Header));
++    for (uint32_t i = 0; i < headerCount; i++)
++    {
++        bool inlineValue; size_t offset = 0, extent = 0;
++        if (!EntryExtent(data, headerSize, opt[i].key, opt[i].value, inlineValue, offset, extent))
++            return Fail(error, "optional header payload outside header");
++    }
++    return true;
++}
++
++const void* Xex2FindOptHeaderBounded(const uint8_t* data, size_t dataSize, uint32_t key, const Xex2PreflightLimits* limits)
++{
++    if (!Xex2PreflightHeader(data, dataSize, nullptr, limits))
++        return nullptr;
++
++    const auto* header = reinterpret_cast<const Xex2Header*>(data);
++    const auto* opt = reinterpret_cast<const Xex2OptHeader*>(data + sizeof(Xex2Header));
++    for (uint32_t i = 0; i < header->headerCount; i++)
++    {
++        if (uint32_t(opt[i].key) != key)
++            continue;
++        if ((key & 0xFF) == 0 || (key & 0xFF) == 1)
++            return &opt[i].value;
++        return data + opt[i].offset;
++    }
++    return nullptr;
++}
++
++bool Xex2PreflightPayload(const uint8_t* data, size_t dataSize, std::string* error, const Xex2PreflightLimits* limitsIn)
++{
++    const Xex2PreflightLimits limits = limitsIn ? *limitsIn : Xex2PreflightLimits{};
++    if (!Xex2PreflightHeader(data, dataSize, error, &limits))
++        return false;
++
++    const auto* header = reinterpret_cast<const Xex2Header*>(data);
++    const size_t headerSize = header->headerSize;
++    const size_t payloadSize = dataSize - headerSize; // headerSize <= dataSize guaranteed by stage 1
++    const auto* security = reinterpret_cast<const Xex2SecurityInfo*>(data + uint32_t(header->securityOffset));
++    const uint64_t imageSize = security->imageSize;
++
++    // ---- file format info ----
++    const auto* ffi = reinterpret_cast<const Xex2OptFileFormatInfo*>(Xex2FindOptHeaderBounded(data, dataSize, XEX_HEADER_FILE_FORMAT_INFO, &limits));
++    if (ffi == nullptr)
++        return Fail(error, "file format info missing");
++
++    const uint32_t infoSize = ffi->infoSize;
++    if (infoSize < sizeof(Xex2OptFileFormatInfo))
++        return Fail(error, "file format info too small");
++    // stage 1 guaranteed the blob (size-prefixed by infoSize) lies inside the header
++
++    const uint16_t enc = ffi->encryptionType, comp = ffi->compressionType;
++    if (enc != XEX_ENCRYPTION_NONE && enc != XEX_ENCRYPTION_NORMAL)
++        return Fail(error, "unknown encryption type");
++
++    if (comp == XEX_COMPRESSION_NONE)
++    {
++        if (imageSize > payloadSize)
++            return Fail(error, "uncompressed image larger than payload");
++    }
++    else if (comp == XEX_COMPRESSION_BASIC)
++    {
++        if (infoSize % sizeof(Xex2FileBasicCompressionInfo) != 0)
++            return Fail(error, "basic compression table size not a multiple of 8");
++        const uint64_t numBlocks = infoSize / sizeof(Xex2FileBasicCompressionInfo) - 1;
++        const auto* blocks = reinterpret_cast<const Xex2FileBasicCompressionBlock*>(ffi + 1);
++        uint64_t sumData = 0, sumTotal = 0;
++        for (uint64_t i = 0; i < numBlocks; i++)
++        {
++            sumData += blocks[i].dataSize;
++            sumTotal += uint64_t(blocks[i].dataSize) + blocks[i].zeroSize;
++            if (sumTotal > limits.maxImageSize)
++                return Fail(error, "basic compression expands beyond the image size limit");
++        }
++        if (sumData > payloadSize)
++            return Fail(error, "basic compression data exceeds payload");
++        if (sumTotal < imageSize)
++            return Fail(error, "basic compression output smaller than declared image size");
++    }
++    else if (comp == XEX_COMPRESSION_NORMAL)
++    {
++        if (infoSize < sizeof(Xex2OptFileFormatInfo) + sizeof(Xex2FileNormalCompressionInfo))
++            return Fail(error, "normal compression info too small");
++    }
++    else
++    {
++        return Fail(error, "unsupported compression type");
++    }
++
++    // ---- import libraries (optional) ----
++    const uint8_t* imp = reinterpret_cast<const uint8_t*>(Xex2FindOptHeaderBounded(data, dataSize, XEX_HEADER_IMPORT_LIBRARIES, &limits));
++    if (imp != nullptr)
++    {
++        const auto* ih = reinterpret_cast<const Xex2ImportHeader*>(imp);
++        const uint64_t total = ih->sizeOfHeader; // size-prefixed blob; stage 1 verified it fits in the header
++        if (total < sizeof(Xex2ImportHeader))
++            return Fail(error, "import table too small");
++
++        const uint64_t strTable = ih->sizeOfStringTable;
++        if (strTable > total - sizeof(Xex2ImportHeader))
++            return Fail(error, "import string table exceeds import table");
++
++        const uint32_t numImports = ih->numImports;
++        if (numImports > strTable / 4)
++            return Fail(error, "too many import libraries for string table");
++
++        const char* strs = reinterpret_cast<const char*>(imp + sizeof(Xex2ImportHeader));
++        uint64_t off = 0;
++        for (uint32_t i = 0; i < numImports; i++)
++        {
++            if (off >= strTable) return Fail(error, "import library name outside string table");
++            const void* nul = memchr(strs + off, 0, size_t(strTable - off));
++            if (nul == nullptr) return Fail(error, "import library name not terminated");
++            const uint64_t len = reinterpret_cast<const char*>(nul) - (strs + off);
++            off += ((len + 1) + 3) & ~uint64_t(3); // same 4-byte padding rule as the loader
++        }
++
++        uint64_t pos = sizeof(Xex2ImportHeader) + strTable;
++        for (uint32_t i = 0; i < numImports; i++)
++        {
++            if (total - pos < sizeof(Xex2ImportLibrary)) return Fail(error, "import library record outside import table");
++            const auto* lib = reinterpret_cast<const Xex2ImportLibrary*>(imp + pos);
++            const uint64_t n = lib->numberOfImports;
++            const uint64_t need = sizeof(Xex2ImportLibrary) + n * sizeof(Xex2ImportDescriptor);
++            if (need > total - pos) return Fail(error, "import descriptors outside import table");
++            pos += need;
++        }
++    }
++    return true;
++}
+diff --git a/XenonUtils/xex_preflight.h b/XenonUtils/xex_preflight.h
+new file mode 100644
+index 0000000..47d179a
+--- /dev/null
++++ b/XenonUtils/xex_preflight.h
+@@ -0,0 +1,35 @@
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <string>
++
++// Metadata-only structural validation of an XEX2 file.
++// Reads ONLY plain (unencrypted) header fields. Never reads the encrypted key, never decrypts,
++// never decompresses. Every function bounds-checks against the supplied buffer size.
++//
++// POLICY LIMITS (not format rules): the XEX2 fields are 32-bit, so the format itself allows up to 4 GiB.
++// The limits below are conservative safety limits chosen by this project to stop absurd allocations
++// from corrupted input. They are configurable through Xex2PreflightLimits.
++struct Xex2PreflightLimits
++{
++    uint32_t maxHeaderSize = 8u * 1024 * 1024;  // policy
++    uint32_t maxOptHeaders = 512;               // policy
++    uint32_t maxImageSize  = 1u << 30;          // policy (1 GiB); a real console has far less RAM
++};
++
++// Stage 1: header, optional-header table, security block extent, optional-header payload extents.
++bool Xex2PreflightHeader(const uint8_t* data, size_t dataSize, std::string* error = nullptr,
++                         const Xex2PreflightLimits* limits = nullptr);
++
++// Stage 2: file-format info (encryption/compression descriptor), basic-compression block table,
++// payload size vs. declared image size, and the import-library table layout.
++// Still metadata only: it never touches the payload bytes after the header.
++// Runs Stage 1 first.
++bool Xex2PreflightPayload(const uint8_t* data, size_t dataSize, std::string* error = nullptr,
++                          const Xex2PreflightLimits* limits = nullptr);
++
++// Bounded replacement for getOptHeaderPtr: returns nullptr if the key is absent or its
++// payload would extend past headerSize/dataSize. Immediate values (key low byte 0 or 1)
++// point inside the table entry itself.
++const void* Xex2FindOptHeaderBounded(const uint8_t* data, size_t dataSize, uint32_t key,
++                                     const Xex2PreflightLimits* limits = nullptr);

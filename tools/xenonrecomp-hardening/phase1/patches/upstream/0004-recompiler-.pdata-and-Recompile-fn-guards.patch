@@ -1,0 +1,66 @@
+From 51ab33f59f53dfa18e26ca882e9e18038f44c070 Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 01:23:56 +0330
+Subject: [PATCH 4/6] recompiler: .pdata and Recompile(fn) guards
+
+---
+ XenonRecomp/recompiler.cpp | 32 +++++++++++++++++++++++++++-----
+ 1 file changed, 27 insertions(+), 5 deletions(-)
+
+diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
+index fa91527..ab92199 100644
+--- a/XenonRecomp/recompiler.cpp
++++ b/XenonRecomp/recompiler.cpp
+@@ -174,9 +174,13 @@ void Recompiler::Analyse()
+         image.symbols.emplace(fmt::format("sub_{:X}", address), address, size, Symbol_Function);
+     }
+ 
+-    auto& pdata = *image.Find(".pdata");
+-    size_t count = pdata.size / sizeof(IMAGE_CE_RUNTIME_FUNCTION);
+-    auto* pf = (IMAGE_CE_RUNTIME_FUNCTION*)pdata.data;
++    const auto* pdataSection = image.Find(".pdata");
++    if (pdataSection == nullptr || pdataSection->data == nullptr)
++    {
++        fmt::println("WARNING: image has no .pdata section; skipping exception-table function discovery");
++    }
++    const size_t count = (pdataSection != nullptr && pdataSection->data != nullptr) ? pdataSection->size / sizeof(IMAGE_CE_RUNTIME_FUNCTION) : 0;
++    auto* pf = (IMAGE_CE_RUNTIME_FUNCTION*)(pdataSection != nullptr ? pdataSection->data : nullptr);
+     for (size_t i = 0; i < count; i++)
+     {
+         auto fn = pf[i];
+@@ -2286,7 +2290,25 @@ bool Recompiler::Recompile(const Function& fn)
+ {
+     auto base = fn.base;
+     auto end = base + fn.size;
+-    auto* data = (uint32_t*)image.Find(base);
++
++    // Reject sizes/ranges that would make the instruction loop read outside the image
++    if (fn.size == 0 || (fn.size % 4) != 0 || end < base)
++    {
++        fmt::println("WARNING: skipping function at {:X}: invalid size {:X}", fn.base, fn.size);
++        return false;
++    }
++
++    auto* data = (uint32_t*)image.Find(base, fn.size);
++    if (data == nullptr)
++    {
++        fmt::println("WARNING: skipping function at {:X}: range of {:X} bytes is not inside one image section", fn.base, fn.size);
++        return false;
++    }
++
++    // The BCTR switch-table check reads the word before the current instruction.
++    // For the first instruction that word is only readable if it lies in the same section.
++    const uint32_t* const firstData = data;
++    const bool hasPrevWord = base >= 4 && image.Find(base - 4, fn.size + 4) != nullptr;
+ 
+     static std::unordered_set<size_t> labels;
+     labels.clear();
+@@ -2424,7 +2446,7 @@ bool Recompiler::Recompile(const Function& fn)
+         }
+         else
+         {
+-            if (insn.opcode->id == PPC_INST_BCTR && (*(data - 1) == 0x07008038 || *(data - 1) == 0x00000060) && switchTable == config.switchTables.end())
++            if (insn.opcode->id == PPC_INST_BCTR && (data != firstData || hasPrevWord) && (*(data - 1) == 0x07008038 || *(data - 1) == 0x00000060) && switchTable == config.switchTables.end())
+                 fmt::println("Found a switch jump table at {:X} with no switch table entry present", base);
+ 
+             if (!Recompile(fn, base, insn, data, switchTable, localVariables, csrState))

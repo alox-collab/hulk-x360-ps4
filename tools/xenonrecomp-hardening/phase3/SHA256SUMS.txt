@@ -1,0 +1,2 @@
+11d1810f7727ae98297d2729d4ff6eb666f2e31ef371dd840c03327ee0ee2fe4  0005-relax-basic-size-check.crlf.patch
+89b93936b2967df5b0a38649d96a051089868f6c46ad61bb6c9fcd733d0ca24b  0005-relax-basic-size-check.lf.patch

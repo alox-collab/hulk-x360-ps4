@@ -1,0 +1,105 @@
+From 178bf2fe7cb8c7238a71e37ee69bf64bbb0b151c Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 12:14:41 +0330
+Subject: [PATCH 2/4] recompiler: Analyse() zero-size steps, partial words,
+ pdata padding, invalid configured functions
+
+---
+ XenonRecomp/recompiler.cpp | 43 ++++++++++++++++++++++++++++++++------
+ 1 file changed, 37 insertions(+), 6 deletions(-)
+
+diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
+index 1cd97db..158a466 100644
+--- a/XenonRecomp/recompiler.cpp
++++ b/XenonRecomp/recompiler.cpp
+@@ -170,6 +170,12 @@ void Recompiler::Analyse()
+ 
+     for (auto& [address, size] : config.functions)
+     {
++        // a zero or non-word-multiple size would make the scan below loop forever or misalign
++        if (size == 0 || (size % sizeof(uint32_t)) != 0)
++        {
++            fmt::println("WARNING: ignoring configured function at 0x{:X}: invalid size 0x{:X}", address, size);
++            continue;
++        }
+         functions.emplace_back(address, size);
+         image.symbols.emplace(fmt::format("sub_{:X}", address), address, size, Symbol_Function);
+     }
+@@ -187,6 +193,12 @@ void Recompiler::Analyse()
+         fn.BeginAddress = ByteSwap(fn.BeginAddress);
+         fn.Data = ByteSwap(fn.Data);
+ 
++        // padding / empty exception-table entries have length 0: a zero-size symbol would stall the scan below
++        if (fn.FunctionLength == 0 || image.Find(fn.BeginAddress, sizeof(uint32_t)) == nullptr)
++        {
++            continue;
++        }
++
+         if (image.symbols.find(fn.BeginAddress) == image.symbols.end())
+         {
+             auto& f = functions.emplace_back();
+@@ -203,9 +215,15 @@ void Recompiler::Analyse()
+         {
+             continue;
+         }
++        if (section.data == nullptr)
++        {
++            continue;
++        }
++
+         size_t base = section.base;
+         uint8_t* data = section.data;
+-        uint8_t* dataEnd = section.data + section.size;
++        // only whole 4-byte instruction words are read; a trailing partial word is ignored
++        uint8_t* dataEnd = section.data + (section.size & ~size_t(3));
+ 
+         while (data < dataEnd)
+         {
+@@ -214,7 +232,7 @@ void Recompiler::Analyse()
+             {
+                 size_t address = base + (data - section.data) + PPC_BI(insn);
+ 
+-                if (address >= section.base && address < section.base + section.size && image.symbols.find(address) == image.symbols.end())
++                if (address >= section.base && address < section.base + (section.size & ~size_t(3)) && (address % 4) == 0 && image.symbols.find(address) == image.symbols.end())
+                 {
+                     auto data = section.data + address - section.base;
+                     auto& fn = functions.emplace_back(Function::Analyze(data, section.base + section.size - address, address));
+@@ -231,8 +249,12 @@ void Recompiler::Analyse()
+             auto invalidInstr = config.invalidInstructions.find(ByteSwap(*(uint32_t*)data));
+             if (invalidInstr != config.invalidInstructions.end())
+             {
+-                base += invalidInstr->second;
+-                data += invalidInstr->second;
++                // step must be a positive multiple of 4 and stay inside the section
++                size_t step = invalidInstr->second;
++                if (step == 0 || (step % 4) != 0) step = 4;
++                if (step > size_t(dataEnd - data)) step = dataEnd - data;
++                base += step;
++                data += step;
+                 continue;
+             }
+ 
+@@ -241,12 +263,21 @@ void Recompiler::Analyse()
+             {
+                 assert(fnSymbol->address == base);
+ 
+-                base += fnSymbol->size;
+-                data += fnSymbol->size;
++                // zero size would never advance; unaligned/oversized steps would leave the section
++                size_t step = fnSymbol->size;
++                if (step == 0 || (step % 4) != 0) step = 4;
++                if (step > size_t(dataEnd - data)) step = dataEnd - data;
++                base += step;
++                data += step;
+             }
+             else
+             {
+                 auto& fn = functions.emplace_back(Function::Analyze(data, dataEnd - data, base));
++                if (fn.size == 0 || (fn.size % 4) != 0 || fn.size > size_t(dataEnd - data))
++                {
++                    // Analyze reported something unusable: fall back to one instruction so the scan always advances
++                    fn.size = std::min<size_t>(4, dataEnd - data);
++                }
+                 image.symbols.emplace(fmt::format("sub_{:X}", fn.base), fn.base, fn.size, Symbol_Function);
+ 
+                 base += fn.size;
