@@ -5,6 +5,8 @@
 **Host:** Windows 10, older Intel graphics hardware.
 **Game:** The Incredible Hulk (2008), Xbox 360 edition.
 
+> **Update 2026-12-19:** toolchain selected: OpenOrbis (see [milestones](../tools/xenonrecomp-hardening/phase2/docs/PS4_TOOLCHAIN_AND_MILESTONES.md)). Test 1 is milestone M0; the hardware probe is M1. Neither has been run yet.
+
 ## Purpose
 
 Establish whether the target PS4 can run a minimal, independently built PS4 homebrew application in the user's existing supported environment. This is an environment smoke test only. It does not test or imply Xbox 360 game compatibility.

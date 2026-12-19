@@ -1,19 +1,61 @@
 {
   "project": "The Incredible Hulk (2008) Xbox 360 to PS4",
-  "updated": "2026-12-18",
+  "updated": "2026-12-19",
   "goal": "Full-game PS4 homebrew port with a purpose-built EBOOT/PKG and verified gameplay",
   "playable_port_percent": 0,
   "workstreams": {
-    "repository_documentation_and_handoff": {"percent": 100, "state": "documented"},
-    "rexglue_v0_10_0_source_audit": {"percent": 100, "state": "audit_complete_no_port_code"},
-    "msys2_clang64_failure_diagnosis": {"percent": 100, "state": "failure_recorded_fix_unverified"},
-    "ps4_toolchain_validation": {"percent": 10, "state": "candidate_identified_sample_not_built"},
-    "rexglue_ps4_platform_layer": {"percent": 0, "state": "not_implemented"},
-    "xbox_runtime_services_on_ps4": {"percent": 0, "state": "not_implemented"},
-    "xenos_graphics_on_ps4": {"percent": 0, "state": "not_implemented"},
-    "ps4_audio_input_storage_saves": {"percent": 0, "state": "not_implemented"},
-    "hulk_codegen_and_ps4_integration": {"percent": 0, "state": "not_demonstrated"},
-    "eboot_pkg_console_boot_full_game_test": {"percent": 0, "state": "not_started"}
+    "repository_documentation_and_handoff": {
+      "percent": 100,
+      "state": "documented"
+    },
+    "rexglue_v0_10_0_source_audit": {
+      "percent": 100,
+      "state": "audit_complete_no_port_code"
+    },
+    "msys2_clang64_failure_diagnosis": {
+      "percent": 100,
+      "state": "failure_recorded_fix_unverified"
+    },
+    "rexglue_ps4_platform_layer": {
+      "percent": 0,
+      "state": "not_implemented"
+    },
+    "xbox_runtime_services_on_ps4": {
+      "percent": 0,
+      "state": "not_implemented"
+    },
+    "xenos_graphics_on_ps4": {
+      "percent": 0,
+      "state": "not_implemented"
+    },
+    "ps4_audio_input_storage_saves": {
+      "percent": 0,
+      "state": "not_implemented"
+    },
+    "hulk_codegen_and_ps4_integration": {
+      "percent": 0,
+      "state": "not_demonstrated"
+    },
+    "eboot_pkg_console_boot_full_game_test": {
+      "percent": 0,
+      "state": "not_started"
+    },
+    "xenonrecomp_hardening_patches": {
+      "percent": 100,
+      "state": "applied_and_tested_on_windows_7_of_7_synthetic"
+    },
+    "xex_metadata_inspector": {
+      "percent": 100,
+      "state": "real_hulk_header_passes_metadata_only"
+    },
+    "ps4_toolchain_validation_m0": {
+      "percent": 10,
+      "state": "openorbis_selected_hello_world_not_built"
+    },
+    "ps4_hardware_probe_m1": {
+      "percent": 5,
+      "state": "source_written_linux_tested_only"
+    }
   },
   "known_blocker": {
     "component": "ReXGlue v0.10.0 bundled FFmpeg libavutil in MSYS2 CLANG64",
@@ -21,17 +63,24 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "Revalidate local toolchain and commits; reproduce FFmpeg CRT issue minimally; independently build smallest documented PS4 toolchain sample",
+  "next_gate": "M0: build OpenOrbis hello_world on Windows and run it on PS4 9.00 with GoldHEN; then M1 hulk_probe. Maintainer decision on decryption policy still open.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
     "roadmap": "docs/ROADMAP.md",
-    "status": "docs/PROJECT_STATUS_2026-12-18.md"
+    "status": "docs/PROJECT_STATUS_2026-12-18.md",
+    "test_results": "docs/TEST_RESULTS_2026-12-19.md",
+    "status_2026_12_19": "docs/PROJECT_STATUS_2026-12-19.md",
+    "xenonrecomp_tools": "tools/xenonrecomp-hardening/"
   },
   "claims": {
     "hulk_eboot_exists": false,
     "hulk_pkg_exists": false,
     "ps4_boot_test_passed": false,
-    "full_gameplay_test_passed": false
+    "full_gameplay_test_passed": false,
+    "xenonrecomp_patches_windows_tests_pass": true,
+    "real_hulk_xex_loaded_or_decrypted": false,
+    "ps4_hello_world_built": false,
+    "hulk_probe_run_on_ps4": false
   }
 }
