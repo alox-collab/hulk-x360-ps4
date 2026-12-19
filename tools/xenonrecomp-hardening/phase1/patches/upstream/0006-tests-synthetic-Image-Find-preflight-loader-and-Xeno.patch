@@ -1,0 +1,526 @@
+From e274ee6526ece2a4966e4e2c805213a1aaf1170d Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 01:23:56 +0330
+Subject: [PATCH 6/6] tests: synthetic Image::Find, preflight, loader and
+ XenonAnalyse CLI tests
+
+---
+ XenonTests/analyse_cli_test.cpp          |  78 +++++++++
+ XenonTests/image_find_range_test.cpp     |  72 ++++++++
+ XenonTests/xex_loader_synthetic_test.cpp | 202 +++++++++++++++++++++++
+ XenonTests/xex_preflight_test.cpp        | 133 +++++++++++++++
+ 4 files changed, 485 insertions(+)
+ create mode 100644 XenonTests/analyse_cli_test.cpp
+ create mode 100644 XenonTests/image_find_range_test.cpp
+ create mode 100644 XenonTests/xex_loader_synthetic_test.cpp
+ create mode 100644 XenonTests/xex_preflight_test.cpp
+
+diff --git a/XenonTests/analyse_cli_test.cpp b/XenonTests/analyse_cli_test.cpp
+new file mode 100644
+index 0000000..3ffd209
+--- /dev/null
++++ b/XenonTests/analyse_cli_test.cpp
+@@ -0,0 +1,78 @@
++// Tests XenonAnalyse error handling with synthetic inputs only. No game data.
++// Exit-code contract: 0 ok, 1 usage/missing/empty/invalid input, 3 output write failure.
++#include <cstdio>
++#include <cstdlib>
++#include <cstdint>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#ifndef _WIN32
++#include <sys/wait.h>
++#endif
++
++#ifndef XENON_ANALYSE_PATH
++#error XENON_ANALYSE_PATH must be defined by CMake
++#endif
++
++static int g_failures = 0;
++#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_failures; } } while (0)
++
++static int Run(const std::string& args)
++{
++    const std::string cmd = std::string("\"") + XENON_ANALYSE_PATH + "\" " + args + " >" +
++#ifdef _WIN32
++        "NUL 2>&1";
++#else
++        "/dev/null 2>&1";
++#endif
++#ifdef _WIN32
++    // cmd.exe /c strips the first and last quote of a line that starts with a quote and contains
++    // more than two quotes; wrapping the whole command in one more pair of quotes preserves it.
++    const std::string full = "\"" + cmd + "\"";
++#else
++    const std::string& full = cmd;
++#endif
++    int rc = std::system(full.c_str());
++#ifndef _WIN32
++    if (rc == -1) return -1;
++    if (WIFSIGNALED(rc)) return 1000 + WTERMSIG(rc); // crash by signal
++    return WEXITSTATUS(rc);
++#else
++    return rc;
++#endif
++}
++
++static void WriteFile(const std::filesystem::path& p, const std::string& bytes)
++{
++    std::ofstream f(p, std::ios::binary);
++    f.write(bytes.data(), std::streamsize(bytes.size()));
++}
++
++int main()
++{
++    namespace fs = std::filesystem;
++    const fs::path dir = fs::temp_directory_path() / "xenon_analyse_cli_test";
++    fs::create_directories(dir);
++    const std::string out = "\"" + (dir / "out.toml").string() + "\"";
++    auto q = [](const fs::path& p) { return "\"" + p.string() + "\""; };
++
++    CHECK(Run("") == 1);                                              // usage
++    CHECK(Run(q(dir / "does_not_exist.xex") + " " + out) == 1);       // missing input
++    WriteFile(dir / "empty.xex", "");
++    CHECK(Run(q(dir / "empty.xex") + " " + out) == 1);                // empty input
++    WriteFile(dir / "tiny.xex", "XE");
++    CHECK(Run(q(dir / "tiny.xex") + " " + out) == 1);                 // 2 bytes
++    WriteFile(dir / "magic_only.xex", "XEX2");
++    CHECK(Run(q(dir / "magic_only.xex") + " " + out) == 1);           // magic but no header
++    WriteFile(dir / "elf_magic_only.elf", std::string("\x7f" "ELF", 4));
++    CHECK(Run(q(dir / "elf_magic_only.elf") + " " + out) == 1);       // ELF magic, truncated
++    WriteFile(dir / "garbage.bin", std::string(4096, '\x41'));
++    CHECK(Run(q(dir / "garbage.bin") + " " + out) == 1);              // unknown format
++    WriteFile(dir / "xex_zero.xex", std::string("XEX2") + std::string(4096, '\0'));
++    CHECK(Run(q(dir / "xex_zero.xex") + " " + out) == 1);             // XEX magic, invalid fields (stops at preflight)
++
++    fs::remove_all(dir);
++    if (g_failures == 0) { std::printf("PASS: XenonAnalyse CLI error-handling tests (synthetic inputs)\n"); return 0; }
++    std::printf("FAILED: %d check(s)\n", g_failures);
++    return 1;
++}
+diff --git a/XenonTests/image_find_range_test.cpp b/XenonTests/image_find_range_test.cpp
+new file mode 100644
+index 0000000..c9fef9d
+--- /dev/null
++++ b/XenonTests/image_find_range_test.cpp
+@@ -0,0 +1,72 @@
++// Synthetic boundary tests for Image::Find. Uses only in-memory buffers; no game data.
++#include <image.h>
++#include <cstdio>
++#include <cstdint>
++#include <vector>
++
++static int g_failures = 0;
++#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_failures; } } while (0)
++
++int main()
++{
++    std::vector<uint8_t> a(0x100), b(0x40);
++
++    Image img{};
++    img.Map("a", 0x1000, 0x100, 0, a.data());     // [0x1000,0x1100)
++    img.Map("b", 0x1200, 0x40, 0, b.data());      // [0x1200,0x1240), gap before it
++    img.Map("empty", 0x2000, 0, 0, a.data());      // zero-size section
++    img.Map("nodata", 0x3000, 0x10, 0, nullptr);   // section without data
++    img.Map("adj1", 0x4000, 0x10, 0, a.data());    // adjacent sections
++    img.Map("adj2", 0x4010, 0x10, 0, b.data());
++
++    // 1 valid base / 2 valid interior
++    CHECK(img.Find(0x1000, 4) == a.data());
++    CHECK(img.Find(0x1010, 4) == a.data() + 0x10);
++    CHECK(img.Find(0x1000) == a.data());
++    // 3 before first section
++    CHECK(img.Find(0x0FFF) == nullptr);
++    CHECK(img.Find(0, 4) == nullptr);
++    // 4 address at end
++    CHECK(img.Find(0x1100) == nullptr);
++    CHECK(img.Find(0x1100, 1) == nullptr);
++    // 5 zero length
++    CHECK(img.Find(0x1000, 0) == nullptr);
++    // 6 too long
++    CHECK(img.Find(0x1000, 0x101) == nullptr);
++    CHECK(img.Find(0x10FC, 8) == nullptr);
++    // 7 exact to end
++    CHECK(img.Find(0x1000, 0x100) == a.data());
++    CHECK(img.Find(0x10FC, 4) == a.data() + 0xFC);
++    // 8 empty section
++    CHECK(img.Find(0x2000, 1) == nullptr);
++    CHECK(img.Find(0x2000) == nullptr);
++    // 9 null data
++    CHECK(img.Find(0x3000, 4) == nullptr);
++    // gap between sections
++    CHECK(img.Find(0x1150, 4) == nullptr);
++    CHECK(img.Find(0x1200, 4) == b.data());
++    // overflow attempts
++    CHECK(img.Find(0x1000, SIZE_MAX) == nullptr);
++    CHECK(img.Find(0x1010, SIZE_MAX - 0x10) == nullptr);
++    CHECK(img.Find(SIZE_MAX, 1) == nullptr);
++    CHECK(img.Find(SIZE_MAX - 3, 8) == nullptr);
++    // range spanning two adjacent sections is rejected
++    CHECK(img.Find(0x400C, 8) == nullptr);
++    CHECK(img.Find(0x400C, 4) != nullptr);
++    CHECK(img.Find(0x4010, 4) == b.data());
++
++    // single-address behaviour agrees with the 1-byte range form at every interesting address
++    for (size_t addr : { size_t(0), size_t(0xFFF), size_t(0x1000), size_t(0x10FF), size_t(0x1100), size_t(0x1200), size_t(0x123F), size_t(0x1240),
++                         size_t(0x2000), size_t(0x3000), size_t(0x400F), size_t(0x4010), size_t(0x401F), size_t(0x4020), SIZE_MAX })
++        CHECK(img.Find(addr) == img.Find(addr, 1));
++
++    // empty image
++    Image empty{};
++    CHECK(empty.Find(0) == nullptr);
++    CHECK(empty.Find(0x1000, 4) == nullptr);
++    CHECK(empty.Find(".pdata") == nullptr);
++
++    if (g_failures == 0) { std::printf("PASS: Image::Find range tests\n"); return 0; }
++    std::printf("FAILED: %d check(s)\n", g_failures);
++    return 1;
++}
+diff --git a/XenonTests/xex_loader_synthetic_test.cpp b/XenonTests/xex_loader_synthetic_test.cpp
+new file mode 100644
+index 0000000..b58d8fb
+--- /dev/null
++++ b/XenonTests/xex_loader_synthetic_test.cpp
+@@ -0,0 +1,202 @@
++// Synthetic end-to-end tests for Xex2LoadImage stage-2 validation.
++// ALL fixtures are UNENCRYPTED (encryption type 0) and use no compression or only malformed compression
++// descriptors that are rejected BEFORE any payload is processed. The AES key / decryption code is never
++// reachable from this test: the fixture builder refuses to emit encryption type 1.
++// No game data is used. Every byte is generated below.
++#include <xex_preflight.h>
++#include <xex.h>
++#include <image.h>
++#include <cstdio>
++#include <cstdint>
++#include <cstring>
++#include <string>
++#include <vector>
++
++static int g_failures = 0;
++#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_failures; } } while (0)
++
++using Bytes = std::vector<uint8_t>;
++static void be32(Bytes& b, size_t o, uint32_t v) { b[o] = v >> 24; b[o+1] = v >> 16; b[o+2] = v >> 8; b[o+3] = v; }
++static void be16(Bytes& b, size_t o, uint16_t v) { b[o] = v >> 8; b[o+1] = v; }
++static void le32(Bytes& b, size_t o, uint32_t v) { b[o] = v; b[o+1] = v >> 8; b[o+2] = v >> 16; b[o+3] = v >> 24; }
++static void le16(Bytes& b, size_t o, uint16_t v) { b[o] = v; b[o+1] = v >> 8; }
++
++struct Spec
++{
++    uint16_t enc = 0;            // MUST stay 0 or 2+ (never 1 = the crypto path)
++    uint16_t comp = 0;           // 0 none, 1 basic, 2 normal, 3 delta
++    Bytes ffiExtra;              // bytes after the 8-byte file-format descriptor
++    Bytes imports;               // full import blob (size-prefixed), empty = none
++    uint32_t imageSize = 0x2000;
++    size_t payloadSize = 0x2000;
++    uint32_t e_lfanew = 64;
++    uint16_t numSections = 1;
++    uint32_t secVA = 0x1000, secVSize = 0x100;
++    bool nameFull8 = false;
++    bool omitFfi = false;
++};
++
++static const size_t kPE_NT = 248, kSecHdr = 40;
++
++static Bytes Payload(const Spec& s)
++{
++    Bytes p(s.payloadSize, 0);
++    if (p.size() < 64) return p;
++    p[0] = 'M'; p[1] = 'Z';
++    le32(p, 0x3C, s.e_lfanew);
++    if (s.e_lfanew <= p.size() && p.size() - s.e_lfanew >= kPE_NT)
++    {
++        size_t nt = s.e_lfanew;
++        p[nt] = 'P'; p[nt+1] = 'E';
++        le16(p, nt + 6, s.numSections);
++        size_t sec = nt + kPE_NT;
++        for (uint16_t i = 0; i < s.numSections && sec + kSecHdr <= p.size(); i++, sec += kSecHdr)
++        {
++            const char* nm = s.nameFull8 ? "ABCDEFGH" : ".text";
++            memcpy(&p[sec], nm, s.nameFull8 ? 8 : 5);
++            le32(p, sec + 8, s.secVSize);
++            le32(p, sec + 12, s.secVA);
++            le32(p, sec + 36, 0x20); // IMAGE_SCN_CNT_CODE
++        }
++    }
++    return p;
++}
++
++static Bytes Build(const Spec& s)
++{
++    if (s.enc == 1) { std::printf("FIXTURE ERROR: encrypted fixtures are forbidden\n"); std::abort(); }
++
++    const size_t nOpt = s.omitFfi ? 2 : (s.imports.empty() ? 3 : 4);
++    const size_t table = 24 + nOpt * 8;
++    Bytes ffi(8 + s.ffiExtra.size(), 0);
++    be32(ffi, 0, uint32_t(ffi.size())); be16(ffi, 4, s.enc); be16(ffi, 6, s.comp);
++    memcpy(&ffi[8], s.ffiExtra.data(), s.ffiExtra.size());
++
++    size_t ffiOff = table, impOff = ffiOff + (s.omitFfi ? 0 : ffi.size());
++    size_t blobEnd = impOff + s.imports.size();
++    size_t secOff = (blobEnd + 3) & ~size_t(3);
++    size_t headerSize = secOff + sizeof(Xex2SecurityInfo);
++
++    Bytes payload = Payload(s);
++    Bytes b(headerSize + payload.size(), 0);
++    be32(b, 0, 0x58455832); be32(b, 8, uint32_t(headerSize)); be32(b, 16, uint32_t(secOff)); be32(b, 20, uint32_t(nOpt));
++    size_t e = 24;
++    be32(b, e, 0x00010100); be32(b, e+4, 0x82001000); e += 8;     // entry point (immediate)
++    be32(b, e, 0x00010201); be32(b, e+4, 0x82000000); e += 8;     // image base (immediate)
++    if (!s.omitFfi) { be32(b, e, 0x000003FF); be32(b, e+4, uint32_t(ffiOff)); e += 8; memcpy(&b[ffiOff], ffi.data(), ffi.size()); }
++    if (!s.imports.empty()) { be32(b, e, 0x000103FF); be32(b, e+4, uint32_t(impOff)); e += 8; memcpy(&b[impOff], s.imports.data(), s.imports.size()); }
++    be32(b, secOff + 4, s.imageSize);
++    be32(b, secOff + 0x110, 0x82000000);
++    memcpy(&b[headerSize], payload.data(), payload.size());
++    return b;
++}
++
++static Bytes ImportBlob(uint32_t numImports, uint32_t strTable, uint16_t perLib, uint32_t thunkVA)
++{
++    const size_t lib = sizeof(Xex2ImportLibrary), desc = sizeof(Xex2ImportDescriptor);
++    size_t total = sizeof(Xex2ImportHeader) + strTable + numImports * (lib + perLib * desc);
++    Bytes b(total, 0);
++    be32(b, 0, uint32_t(total)); be32(b, 4, strTable); be32(b, 8, numImports);
++    const char* nm = "xam.xex";
++    if (strTable >= 8) memcpy(&b[12], nm, 8);
++    size_t pos = 12 + strTable;
++    for (uint32_t i = 0; i < numImports; i++)
++    {
++        be16(b, pos + 36, 0); // name
++        be16(b, pos + lib - 2, perLib);
++        for (uint16_t d = 0; d < perLib; d++) be32(b, pos + lib + d * desc, thunkVA);
++        pos += lib + perLib * desc;
++    }
++    return b;
++}
++
++static bool Rejected(const Bytes& b)
++{
++    Image img = Xex2LoadImage(b.data(), b.size());
++    return img.data == nullptr && img.sections.empty();
++}
++
++int main()
++{
++    // ---------- valid unencrypted, uncompressed synthetic image ----------
++    {
++        Spec s;
++        Bytes b = Build(s);
++        std::string err;
++        CHECK(Xex2PreflightPayload(b.data(), b.size(), &err));
++        Image img = Xex2LoadImage(b.data(), b.size());
++        CHECK(img.data != nullptr);
++        CHECK(img.size == 0x2000);
++        CHECK(img.base == 0x82000000);
++        CHECK(img.entry_point == 0x82001000);
++        CHECK(img.sections.size() == 1);
++        CHECK(img.Find(0x82001000, 4) != nullptr);          // section start
++        CHECK(img.Find(0x82001100, 1) == nullptr);          // one past the section
++        CHECK(img.Find(".text") != nullptr);
++    }
++    // 8-character section name without NUL terminator is handled
++    { Spec s; s.nameFull8 = true; Image img = Xex2LoadImage(Build(s).data(), Build(s).size()); CHECK(img.Find("ABCDEFGH") != nullptr); }
++
++    // ---------- header preflight failures reach the loader as empty images ----------
++    { Bytes b = Build(Spec{}); b[0] = 'Y'; CHECK(Rejected(b)); }
++
++    // ---------- file-format info ----------
++    { Spec s; s.omitFfi = true; CHECK(Rejected(Build(s))); }
++    { Spec s; s.enc = 2; CHECK(Rejected(Build(s))); }                    // unknown encryption value (not the crypto path)
++    { Spec s; s.comp = 3; CHECK(Rejected(Build(s))); }                   // delta unsupported
++    { Spec s; s.comp = 9; CHECK(Rejected(Build(s))); }
++    { Spec s; s.imageSize = 0x2000; s.payloadSize = 0x1FFF; CHECK(Rejected(Build(s))); }  // image larger than payload
++
++    // ---------- basic compression table ----------
++    { // 1 block: data 0x2000 zero 0 -> valid structure; payload provides 0x2000 bytes
++        Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0x2000); be32(s.ffiExtra, 4, 0);
++        Bytes b = Build(s); CHECK(Xex2PreflightPayload(b.data(), b.size()));
++        Image img = Xex2LoadImage(b.data(), b.size()); CHECK(img.data != nullptr && img.sections.size() == 1);
++    }
++    { Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0xFFFFFFFF); be32(s.ffiExtra, 4, 0); CHECK(Rejected(Build(s))); } // data > payload
++    { Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0x1000); be32(s.ffiExtra, 4, 0xFFFFFFFF); CHECK(Rejected(Build(s))); } // zero fill over policy cap
++    { Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0x10); be32(s.ffiExtra, 4, 0x10); CHECK(Rejected(Build(s))); }       // output < declared image size
++    { Spec s; s.comp = 1; s.ffiExtra = Bytes(5, 0); CHECK(Rejected(Build(s))); }  // table not multiple of 8
++
++    // ---------- normal compression descriptor (rejected before any payload byte is processed) ----------
++    { Spec s; s.comp = 2; s.ffiExtra = Bytes(4, 0); CHECK(Rejected(Build(s))); }            // descriptor too small
++    { Spec s; s.comp = 2; s.ffiExtra = Bytes(28, 0); be32(s.ffiExtra, 4, 0xFFFFFFF0);        // first block larger than payload
++      CHECK(Rejected(Build(s))); }
++    { Spec s; s.comp = 2; s.ffiExtra = Bytes(28, 0); be32(s.ffiExtra, 4, 5);                 // block smaller than its own header
++      CHECK(Rejected(Build(s))); }
++
++    // ---------- PE structure ----------
++    { Spec s; s.e_lfanew = 0xFFFFFFFF; CHECK(Rejected(Build(s))); }
++    { Spec s; s.e_lfanew = 0x2000 - 10; CHECK(Rejected(Build(s))); }       // NT headers straddle end
++    { Spec s; s.numSections = 0xFFFF; CHECK(Rejected(Build(s))); }         // section table far outside
++    { Spec s; s.secVA = 0x1F00; s.secVSize = 0x200; CHECK(Rejected(Build(s))); }  // section extends past image
++    { Spec s; s.secVA = 0xFFFFFFF0; s.secVSize = 0x20; CHECK(Rejected(Build(s))); } // VA + size would overflow 32 bits
++    { Spec s; s.payloadSize = 0x2000; s.imageSize = 0x20; CHECK(Rejected(Build(s))); } // image smaller than PE headers
++
++    // ---------- import table ----------
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000); Bytes b = Build(s);
++      CHECK(Xex2PreflightPayload(b.data(), b.size()));
++      Image img = Xex2LoadImage(b.data(), b.size()); CHECK(img.data != nullptr); }
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x90000000); Bytes b = Build(s);   // thunk outside the image: skipped with a warning
++      Image img = Xex2LoadImage(b.data(), b.size()); CHECK(img.data != nullptr); }
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000); be32(s.imports, 4, 0xFFFFFFF0); CHECK(Rejected(Build(s))); }  // string table too large
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000); be32(s.imports, 8, 0xFFFFFFFF); CHECK(Rejected(Build(s))); }  // numImports huge
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000); memset(&s.imports[12], 'A', 8); CHECK(Rejected(Build(s))); }  // name not NUL terminated
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000); be16(s.imports, 12 + 8 + sizeof(Xex2ImportLibrary) - 2, 0xFFFF); CHECK(Rejected(Build(s))); } // descriptor count too large
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000); be32(s.imports, 0, 4); CHECK(Rejected(Build(s))); } // import blob too small
++
++    // ---------- truncation sweep of a COMPLETE valid file (never fed to a crypto path: enc = 0) ----------
++    {
++        Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000);
++        Bytes b = Build(s);
++        for (size_t n = 0; n < b.size(); n += (n < 1024 ? 1 : 97))
++        {
++            Image img = Xex2LoadImage(b.data(), n);   // must never crash
++            (void)img;
++        }
++    }
++
++    if (g_failures == 0) { std::printf("PASS: XEX loader synthetic tests (unencrypted fixtures only)\n"); return 0; }
++    std::printf("FAILED: %d check(s)\n", g_failures);
++    return 1;
++}
+diff --git a/XenonTests/xex_preflight_test.cpp b/XenonTests/xex_preflight_test.cpp
+new file mode 100644
+index 0000000..1f85065
+--- /dev/null
++++ b/XenonTests/xex_preflight_test.cpp
+@@ -0,0 +1,133 @@
++// Synthetic tests for the XEX header preflight. No game data, no decryption.
++// SAFETY RULE: Xex2LoadImage is only ever called with buffers the preflight has ALREADY rejected,
++// so these tests can never reach the AES/LZX code. A buffer that passes preflight is never loaded.
++#include <xex_preflight.h>
++#include <xex.h>
++#include <image.h>
++#include <cstdio>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++#include <string>
++
++static int g_failures = 0;
++#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_failures; } } while (0)
++
++static void be32(std::vector<uint8_t>& b, size_t off, uint32_t v)
++{
++    b[off] = v >> 24; b[off + 1] = v >> 16; b[off + 2] = v >> 8; b[off + 3] = v;
++}
++
++struct Opt { uint32_t key, value; };
++
++// Builds a synthetic header: [Xex2Header][opt table][blob area][security block][padding to total]
++static std::vector<uint8_t> Build(const std::vector<Opt>& opts, uint32_t imageSize = 0x1000, size_t total = 0)
++{
++    const size_t tableEnd = sizeof(Xex2Header) + opts.size() * sizeof(Xex2OptHeader);
++    const size_t blobArea = 0x40;
++    const size_t secOff = tableEnd + blobArea;
++    const size_t headerSize = secOff + sizeof(Xex2SecurityInfo);
++    std::vector<uint8_t> b(total ? total : headerSize + 0x100, 0);
++    be32(b, 0, 0x58455832);
++    be32(b, 8, uint32_t(headerSize));
++    be32(b, 16, uint32_t(secOff));
++    be32(b, 20, uint32_t(opts.size()));
++    for (size_t i = 0; i < opts.size(); i++)
++    {
++        be32(b, sizeof(Xex2Header) + i * 8, opts[i].key);
++        be32(b, sizeof(Xex2Header) + i * 8 + 4, opts[i].value);
++    }
++    be32(b, secOff + 4, imageSize);
++    return b;
++}
++
++static bool Pre(const std::vector<uint8_t>& b, std::string* e = nullptr)
++{
++    return Xex2PreflightHeader(b.data(), b.size(), e);
++}
++
++int main()
++{
++    // Layout: header 24 bytes, 2 table entries (24..40), blob area starts at 40.
++    // Entry 0: immediate (low byte 0x00). Entry 1: size-prefixed blob (low byte 0xFF) at offset 40.
++    std::vector<Opt> good = { {0x00010100, 0x824C6710}, {0x000103FF, 40} };
++    auto b = Build(good);
++    be32(b, 40, 8); // blob size prefix: 8 bytes
++    CHECK(Pre(b));
++
++    // null / tiny / wrong magic
++    CHECK(!Xex2PreflightHeader(nullptr, 100));
++    CHECK(!Pre(std::vector<uint8_t>{}));
++    CHECK(!Pre(std::vector<uint8_t>(23, 0)));
++    { auto m = b; m[0] = 'Z'; CHECK(!Pre(m)); }
++
++    // truncation at EVERY length below headerSize must be rejected by preflight; then the loader
++    // (safe: preflight rejected them) must return an empty image without crashing.
++    size_t headerSize = 0;
++    { headerSize = (b[8] << 24) | (b[9] << 16) | (b[10] << 8) | b[11]; }
++    for (size_t n = 0; n < headerSize; n++)
++    {
++        CHECK(!Xex2PreflightHeader(b.data(), n));
++        Image img = Xex2LoadImage(b.data(), n);
++        CHECK(img.sections.empty() && img.data == nullptr);
++    }
++    CHECK(Xex2PreflightHeader(b.data(), headerSize)); // exactly headerSize is enough for header validation
++
++    // header field attacks
++    { auto m = b; be32(m, 8, 0xFFFFFFFF); CHECK(!Pre(m)); }          // headerSize huge
++    { auto m = b; be32(m, 8, 8); CHECK(!Pre(m)); }                   // headerSize < struct
++    { auto m = b; be32(m, 8, uint32_t(m.size() + 1)); CHECK(!Pre(m)); } // headerSize > buffer
++    { auto m = b; be32(m, 20, 0xFFFFFFFF); CHECK(!Pre(m)); }         // headerCount huge
++    { auto m = b; be32(m, 20, 513); CHECK(!Pre(m)); }                // just over cap
++    { auto m = b; be32(m, 20, 100); CHECK(!Pre(m)); }                // table exceeds headerSize
++    { auto m = b; be32(m, 16, 0xFFFFFFFF); CHECK(!Pre(m)); }         // security offset huge
++    { auto m = b; be32(m, 16, 0xFFFFFFFC); CHECK(!Pre(m)); }         // would overflow 32-bit add
++    { auto m = b; be32(m, 16, 4); CHECK(!Pre(m)); }                  // security inside table
++    { auto m = b; be32(m, 16, uint32_t(headerSize - 8)); be32(m, headerSize - 8 + 4, 0x1000); CHECK(!Pre(m)); } // security block truncated (valid-looking imageSize, so only the extent check can reject it)
++    // image size
++    { auto m = b; size_t so = (m[16] << 24) | (m[17] << 16) | (m[18] << 8) | m[19]; be32(m, so + 4, 0); CHECK(!Pre(m)); }
++    { auto m = b; size_t so = (m[16] << 24) | (m[17] << 16) | (m[18] << 8) | m[19]; be32(m, so + 4, 0xFFFFFFFF); CHECK(!Pre(m)); }
++    // optional header payload attacks
++    { auto m = b; be32(m, 24 + 12, 0xFFFFFFF0); CHECK(!Pre(m)); }    // blob offset far outside
++    { auto m = b; be32(m, 24 + 12, uint32_t(headerSize - 2)); CHECK(!Pre(m)); } // size prefix straddles end
++    { auto m = b; be32(m, 40, 0xFFFFFFFF); CHECK(!Pre(m)); }         // blob claims huge size
++    { auto m = b; be32(m, 40, 2); CHECK(!Pre(m)); }                  // blob size < 4
++    { auto m = b; be32(m, 24, 0x00010204); be32(m, 28, uint32_t(headerSize - 8)); CHECK(!Pre(m)); } // 4-dword entry past end
++    // immediate entries need no payload and must be fine even with a "wild" value
++    { auto m = b; be32(m, 28, 0xFFFFFFFF); CHECK(Pre(m)); }
++
++    // bounded finder
++    CHECK(Xex2FindOptHeaderBounded(b.data(), b.size(), 0x00010100) == b.data() + 28);
++    CHECK(Xex2FindOptHeaderBounded(b.data(), b.size(), 0x00010201) == nullptr);
++    { auto m = b; be32(m, 24 + 12, 0xFFFFFFF0); CHECK(Xex2FindOptHeaderBounded(m.data(), m.size(), 0x000103FF) == nullptr); }
++
++    // deterministic mutation sweep: every single-byte change in the header region. Anything the
++    // preflight rejects is also fed to the loader (safe by construction); anything it accepts is only
++    // checked for internal consistency (bounded finder stays inside the buffer) and never loaded.
++    uint32_t seed = 12345;
++    for (int iter = 0; iter < 20000; iter++)
++    {
++        seed = seed * 1664525u + 1013904223u;
++        auto m = b;
++        const size_t pos = (seed >> 8) % headerSize;
++        m[pos] = uint8_t(seed >> 24);
++        if (!Pre(m))
++        {
++            Image img = Xex2LoadImage(m.data(), m.size());
++            CHECK(img.sections.empty());
++        }
++        else
++        {
++            const void* p = Xex2FindOptHeaderBounded(m.data(), m.size(), 0x000103FF);
++            if (p) CHECK(p >= m.data() && p < m.data() + m.size());
++        }
++    }
++
++    // ParseImage guard for tiny buffers
++    { uint8_t t[3] = { 'X', 'E', 'X' }; Image img = Image::ParseImage(t, 3); CHECK(img.sections.empty()); }
++    { Image img = Image::ParseImage(nullptr, 0); CHECK(img.sections.empty()); }
++
++    if (g_failures == 0) { std::printf("PASS: XEX preflight tests (synthetic data only)\n"); return 0; }
++    std::printf("FAILED: %d check(s)\n", g_failures);
++    return 1;
++}

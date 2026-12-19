@@ -1,0 +1,51 @@
+From 7f53668de58b9a3cc1f29e89dcaa6a07afb75f6f Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 01:23:58 +0330
+Subject: [PATCH 5/6] tests: one executable per *_test.cpp, CTest
+
+---
+ XenonTests/CMakeLists.txt | 26 +++++++++++++++++---------
+ 1 file changed, 17 insertions(+), 9 deletions(-)
+
+diff --git a/XenonTests/CMakeLists.txt b/XenonTests/CMakeLists.txt
+index e21b823..937deda 100644
+--- a/XenonTests/CMakeLists.txt
++++ b/XenonTests/CMakeLists.txt
+@@ -1,20 +1,28 @@
+ project("XenonTests")
+ 
+-file(GLOB TEST_FILES *.cpp)
++# One executable per *_test.cpp (each has its own main). Synthetic data only.
++file(GLOB TEST_FILES CONFIGURE_DEPENDS *_test.cpp)
+ 
+-if(TEST_FILES)
+-    add_executable(XenonTests 
+-        ${TEST_FILES}
+-    )
+-    target_link_libraries(XenonTests 
+-        PUBLIC 
++enable_testing()
++foreach(test_file ${TEST_FILES})
++    get_filename_component(test_name ${test_file} NAME_WE)
++    add_executable(${test_name} ${test_file})
++    target_link_libraries(${test_name}
++        PUBLIC
+             XenonUtils
+             fmt::fmt
+     )
+-    target_compile_options(XenonTests
+-        PRIVATE 
++    target_compile_options(${test_name}
++        PRIVATE
+             "-march=x86-64"
+             "-Wno-unused-label"
+             "-Wno-unused-variable"
+     )
++    add_test(NAME ${test_name} COMMAND ${test_name})
++endforeach()
++
++# XenonAnalyse error-handling test needs the path of the XenonAnalyse executable
++if(TARGET analyse_cli_test AND TARGET XenonAnalyse)
++    target_compile_definitions(analyse_cli_test PRIVATE XENON_ANALYSE_PATH="$<TARGET_FILE:XenonAnalyse>")
++    add_dependencies(analyse_cli_test XenonAnalyse)
+ endif()

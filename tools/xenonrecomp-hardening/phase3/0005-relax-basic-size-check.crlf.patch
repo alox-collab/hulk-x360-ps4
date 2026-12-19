@@ -1,0 +1,25 @@
+--- a/XenonUtils/xex_preflight.cpp
++++ b/XenonUtils/xex_preflight.cpp
+@@ -152,8 +152,9 @@
+         }
+         if (sumData > payloadSize)
+             return Fail(error, "basic compression data exceeds payload");
+-        if (sumTotal < imageSize)
+-            return Fail(error, "basic compression output smaller than declared image size");
++        // The loader sizes the image from these block sums and ignores the declared
++        // image size, so a smaller sum is not unsafe (retail files do this). The
++        // oversize and overflow checks above still apply.
+     }
+     else if (comp == XEX_COMPRESSION_NORMAL)
+     {
+--- a/XenonTests/xex_loader_synthetic_test.cpp
++++ b/XenonTests/xex_loader_synthetic_test.cpp
+@@ -155,7 +155,7 @@
+     }
+     { Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0xFFFFFFFF); be32(s.ffiExtra, 4, 0); CHECK(Rejected(Build(s))); } // data > payload
+     { Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0x1000); be32(s.ffiExtra, 4, 0xFFFFFFFF); CHECK(Rejected(Build(s))); } // zero fill over policy cap
+-    { Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0x10); be32(s.ffiExtra, 4, 0x10); CHECK(Rejected(Build(s))); }       // output < declared image size
++    { Spec s; s.comp = 1; s.ffiExtra = Bytes(8, 0); be32(s.ffiExtra, 0, 0x10); be32(s.ffiExtra, 4, 0x10); Bytes b = Build(s); CHECK(Xex2PreflightPayload(b.data(), b.size())); }  // block sum < declared image size: allowed (loader sizes from the sum)
+     { Spec s; s.comp = 1; s.ffiExtra = Bytes(5, 0); CHECK(Rejected(Build(s))); }  // table not multiple of 8
+ 
+     // ---------- normal compression descriptor (rejected before any payload byte is processed) ----------

@@ -1,0 +1,27 @@
+Changed or added files (base ddd128b; same file list for every set)
+  M	XenonAnalyse/main.cpp
+  M	XenonRecomp/recompiler.cpp
+  M	XenonTests/CMakeLists.txt
+  A	XenonTests/analyse_cli_test.cpp
+  A	XenonTests/image_find_range_test.cpp
+  A	XenonTests/xex_loader_synthetic_test.cpp
+  A	XenonTests/xex_preflight_test.cpp
+  M	XenonUtils/CMakeLists.txt
+  M	XenonUtils/image.cpp
+  M	XenonUtils/image.h
+  M	XenonUtils/xex.cpp
+  A	XenonUtils/xex_preflight.cpp
+  A	XenonUtils/xex_preflight.h
+
+Package contents
+  hulk-xenonrecomp-hardening-vs-ddd128b.diff   consolidated unified diff (plain text)
+  patches/upstream/0001..0006                  series against pristine ddd128b
+  patches/user-state-crlf/0001..0006           series against the maintainer's REAL tree state (CRLF working files)
+  patches/user-state-lf/0001..0006             same, LF line endings
+  scripts/check-patches.sh                     dry run, changes nothing
+  scripts/apply-patches.sh                     all-or-nothing apply, backup first, no commit
+  scripts/test.sh                              configure, build, ctest (no deletions)
+  scripts/lib.sh                               shared helpers
+  tests/*_test.cpp                             the four new synthetic test sources
+  files/XenonTests/CMakeLists.txt              manual fallback for the tests CMake patch
+  docs/ENGINEERING_REPORT.md, docs/INTEGRATION_GUIDE.md

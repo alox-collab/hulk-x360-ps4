@@ -1,0 +1,283 @@
+From 525ace7bfce4b44f1e1c204b909325e232846bd4 Mon Sep 17 00:00:00 2001
+From: sandbox <s@example.invalid>
+Date: Sat, 19 Dec 2026 12:14:41 +0330
+Subject: [PATCH 4/4] tests: Function::Analyze and XexReport synthetic tests
+
+---
+ XenonTests/CMakeLists.txt            |   9 ++
+ XenonTests/function_analyze_test.cpp |  76 +++++++++++++
+ XenonTests/xex_report_test.cpp       | 162 +++++++++++++++++++++++++++
+ 3 files changed, 247 insertions(+)
+ create mode 100644 XenonTests/function_analyze_test.cpp
+ create mode 100644 XenonTests/xex_report_test.cpp
+
+diff --git a/XenonTests/CMakeLists.txt b/XenonTests/CMakeLists.txt
+index 769e705..5c8e481 100644
+--- a/XenonTests/CMakeLists.txt
++++ b/XenonTests/CMakeLists.txt
+@@ -22,6 +22,15 @@ foreach(test_file ${TEST_FILES})
+ endforeach()
+ 
+ # XenonAnalyse error-handling test needs the path of the XenonAnalyse executable
++if(TARGET xex_report_test AND TARGET XexReport)
++    target_compile_definitions(xex_report_test PRIVATE XEX_REPORT_PATH="$<TARGET_FILE:XexReport>")
++    add_dependencies(xex_report_test XexReport)
++endif()
++
++if(TARGET function_analyze_test AND TARGET LibXenonAnalyse)
++    target_link_libraries(function_analyze_test PUBLIC LibXenonAnalyse)
++endif()
++
+ if(TARGET analyse_cli_test AND TARGET XenonAnalyse)
+     target_compile_definitions(analyse_cli_test PRIVATE XENON_ANALYSE_PATH="$<TARGET_FILE:XenonAnalyse>")
+     add_dependencies(analyse_cli_test XenonAnalyse)
+diff --git a/XenonTests/function_analyze_test.cpp b/XenonTests/function_analyze_test.cpp
+new file mode 100644
+index 0000000..895a7e1
+--- /dev/null
++++ b/XenonTests/function_analyze_test.cpp
+@@ -0,0 +1,76 @@
++// Synthetic tests for Function::Analyze (XenonAnalyse/function.cpp). Hand-written PPC words, no game data.
++// Run under valgrind/ASan to also catch out-of-bounds reads: every buffer is allocated at its exact size.
++#include <function.h>
++#include <cstdint>
++#include <cstdio>
++#include <vector>
++
++static int g_failures = 0;
++#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_failures; } } while (0)
++
++// The analyser reads big-endian instruction words from memory.
++static std::vector<uint8_t> Code(std::initializer_list<uint32_t> words)
++{
++    std::vector<uint8_t> b;
++    b.reserve(words.size() * 4);
++    for (uint32_t w : words) { b.push_back(w >> 24); b.push_back(w >> 16); b.push_back(w >> 8); b.push_back(w); }
++    b.shrink_to_fit();
++    return b;
++}
++
++static void Invariants(const Function& fn, size_t bufferBytes)
++{
++    CHECK(fn.size <= bufferBytes);
++    CHECK(fn.size % 4 == 0);
++    for (const auto& b : fn.blocks) { CHECK(b.base <= bufferBytes); CHECK(b.size <= bufferBytes); }
++}
++
++static constexpr uint32_t NOP = 0x60000000, BLR = 0x4E800020;
++
++int main()
++{
++    // straight-line function that ends exactly at the end of the buffer (the old loop read one word past it)
++    { auto c = Code({ NOP, NOP, BLR }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); CHECK(f.size == 12); Invariants(f, c.size()); }
++    // function followed by more code: stops after blr
++    { auto c = Code({ NOP, BLR, NOP, NOP }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); CHECK(f.size == 8); Invariants(f, c.size()); }
++    // degenerate sizes: must not read anything
++    { auto c = Code({ NOP, NOP }); Function f = Function::Analyze(c.data(), 0, 0x1000); CHECK(f.size == 0); }
++    { auto c = Code({ NOP, NOP }); Function f = Function::Analyze(c.data(), 3, 0x1000); CHECK(f.size == 0); }
++    { Function f = Function::Analyze(nullptr, 16, 0x1000); CHECK(f.size == 0); }
++    // exactly one word (tail-call probe reads word 1: must not)
++    { auto c = Code({ BLR }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); CHECK(f.size == 4); Invariants(f, c.size()); }
++    // buffer size not a multiple of 4: trailing partial word ignored
++    { auto c = Code({ NOP, BLR, NOP }); Function f = Function::Analyze(c.data(), 10, 0x1000); CHECK(f.size == 8); Invariants(f, 10); }
++    // all zero words ("end padding")
++    { auto c = Code({ 0, 0, 0, 0 }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); Invariants(f, c.size()); CHECK(f.size >= 4); }
++    // conditional branch backwards far before the function start (wrapped to a huge offset before the fix)
++    { auto c = Code({ NOP, 0x4082F000u /* bne -0x1000 */, BLR }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); Invariants(f, c.size()); }
++    // conditional branch forwards far beyond the buffer
++    { auto c = Code({ NOP, 0x40821000u /* bne +0x1000 */, BLR }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); Invariants(f, c.size()); }
++    // unconditional branch beyond the buffer / before base
++    { auto c = Code({ NOP, 0x48001000u /* b +0x1000 */ }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); Invariants(f, c.size()); }
++    { auto c = Code({ NOP, 0x4BFFF000u /* b -0x1000 */ }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); Invariants(f, c.size()); }
++    // conditional blr at the very end (fallthrough block would start past the buffer)
++    { auto c = Code({ NOP, 0x4D820020u /* beqlr */ }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); Invariants(f, c.size()); }
++    // if/else: beq +8 ; nop ; blr ; nop ; blr (code after the first blr is unreachable)
++    { auto c = Code({ 0x41820008u, NOP, BLR, NOP, BLR }); Function f = Function::Analyze(c.data(), c.size(), 0x1000); Invariants(f, c.size()); CHECK(f.size == 12); }
++
++    // deterministic fuzz: random words in exactly-sized buffers; only invariants are asserted
++    uint32_t seed = 0xC0FFEE;
++    for (int iter = 0; iter < 20000; iter++)
++    {
++        seed = seed * 1664525u + 1013904223u;
++        const size_t words = 1 + (seed >> 24) % 40;
++        std::vector<uint8_t> c(words * 4);
++        for (auto& byte : c) { seed = seed * 1664525u + 1013904223u; byte = uint8_t(seed >> 24); }
++        // bias a share of the words towards branch opcodes
++        for (size_t w = 0; w < words; w++) { seed = seed * 1664525u + 1013904223u; if ((seed >> 28) < 5) { static const uint8_t ops[] = { 0x40, 0x41, 0x48, 0x4B, 0x4E, 0x4D }; c[w * 4] = ops[(seed >> 8) % 6]; } }
++        c.shrink_to_fit();
++        Function f = Function::Analyze(c.data(), c.size(), 0x82001000);
++        Invariants(f, c.size());
++    }
++
++    if (g_failures == 0) { std::printf("PASS: Function::Analyze bounds tests (synthetic code)\n"); return 0; }
++    std::printf("FAILED: %d check(s)\n", g_failures);
++    return 1;
++}
+diff --git a/XenonTests/xex_report_test.cpp b/XenonTests/xex_report_test.cpp
+new file mode 100644
+index 0000000..6813b58
+--- /dev/null
++++ b/XenonTests/xex_report_test.cpp
+@@ -0,0 +1,162 @@
++// Tests for the read-only XexReport tool using synthetic files only. No game data.
++// XexReport never decrypts or loads a payload, so a header that DESCRIBES encryption is fine here.
++#include <xex.h>
++#include <cstdio>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <sstream>
++#include <string>
++#include <vector>
++#ifndef _WIN32
++#include <sys/wait.h>
++#endif
++#ifndef XEX_REPORT_PATH
++#error XEX_REPORT_PATH must be defined by CMake
++#endif
++
++static int g_failures = 0;
++#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL line %d: %s\n", __LINE__, #cond); ++g_failures; } } while (0)
++
++using Bytes = std::vector<uint8_t>;
++static void be32(Bytes& b, size_t o, uint32_t v) { b[o] = v >> 24; b[o+1] = v >> 16; b[o+2] = v >> 8; b[o+3] = v; }
++static void be16(Bytes& b, size_t o, uint16_t v) { b[o] = v >> 8; b[o+1] = v; }
++static void le32(Bytes& b, size_t o, uint32_t v) { b[o] = v; b[o+1] = v >> 8; b[o+2] = v >> 16; b[o+3] = v >> 24; }
++static void le16(Bytes& b, size_t o, uint16_t v) { b[o] = v; b[o+1] = v >> 8; }
++
++struct Spec
++{
++    uint16_t enc = 0;            // MUST stay 0 or 2+ (never 1 = the crypto path)
++    uint16_t comp = 0;           // 0 none, 1 basic, 2 normal, 3 delta
++    Bytes ffiExtra;              // bytes after the 8-byte file-format descriptor
++    Bytes imports;               // full import blob (size-prefixed), empty = none
++    uint32_t imageSize = 0x2000;
++    size_t payloadSize = 0x2000;
++    uint32_t e_lfanew = 64;
++    uint16_t numSections = 1;
++    uint32_t secVA = 0x1000, secVSize = 0x100;
++    bool nameFull8 = false;
++    bool omitFfi = false;
++};
++
++static const size_t kPE_NT = 248, kSecHdr = 40;
++
++static Bytes Payload(const Spec& s)
++{
++    Bytes p(s.payloadSize, 0);
++    if (p.size() < 64) return p;
++    p[0] = 'M'; p[1] = 'Z';
++    le32(p, 0x3C, s.e_lfanew);
++    if (s.e_lfanew <= p.size() && p.size() - s.e_lfanew >= kPE_NT)
++    {
++        size_t nt = s.e_lfanew;
++        p[nt] = 'P'; p[nt+1] = 'E';
++        le16(p, nt + 6, s.numSections);
++        size_t sec = nt + kPE_NT;
++        for (uint16_t i = 0; i < s.numSections && sec + kSecHdr <= p.size(); i++, sec += kSecHdr)
++        {
++            const char* nm = s.nameFull8 ? "ABCDEFGH" : ".text";
++            memcpy(&p[sec], nm, s.nameFull8 ? 8 : 5);
++            le32(p, sec + 8, s.secVSize);
++            le32(p, sec + 12, s.secVA);
++            le32(p, sec + 36, 0x20); // IMAGE_SCN_CNT_CODE
++        }
++    }
++    return p;
++}
++
++static Bytes Build(const Spec& s)
++{
++    // header-only fixture: XexReport never touches payload bytes, so enc=1 is just a header value here
++
++    const size_t nOpt = s.omitFfi ? 2 : (s.imports.empty() ? 3 : 4);
++    const size_t table = 24 + nOpt * 8;
++    Bytes ffi(8 + s.ffiExtra.size(), 0);
++    be32(ffi, 0, uint32_t(ffi.size())); be16(ffi, 4, s.enc); be16(ffi, 6, s.comp);
++    memcpy(&ffi[8], s.ffiExtra.data(), s.ffiExtra.size());
++
++    size_t ffiOff = table, impOff = ffiOff + (s.omitFfi ? 0 : ffi.size());
++    size_t blobEnd = impOff + s.imports.size();
++    size_t secOff = (blobEnd + 3) & ~size_t(3);
++    size_t headerSize = secOff + sizeof(Xex2SecurityInfo);
++
++    Bytes payload = Payload(s);
++    Bytes b(headerSize + payload.size(), 0);
++    be32(b, 0, 0x58455832); be32(b, 8, uint32_t(headerSize)); be32(b, 16, uint32_t(secOff)); be32(b, 20, uint32_t(nOpt));
++    size_t e = 24;
++    be32(b, e, 0x00010100); be32(b, e+4, 0x82001000); e += 8;     // entry point (immediate)
++    be32(b, e, 0x00010201); be32(b, e+4, 0x82000000); e += 8;     // image base (immediate)
++    if (!s.omitFfi) { be32(b, e, 0x000003FF); be32(b, e+4, uint32_t(ffiOff)); e += 8; memcpy(&b[ffiOff], ffi.data(), ffi.size()); }
++    if (!s.imports.empty()) { be32(b, e, 0x000103FF); be32(b, e+4, uint32_t(impOff)); e += 8; memcpy(&b[impOff], s.imports.data(), s.imports.size()); }
++    be32(b, secOff + 4, s.imageSize);
++    be32(b, secOff + 0x110, 0x82000000);
++    memcpy(&b[headerSize], payload.data(), payload.size());
++    return b;
++}
++
++static Bytes ImportBlob(uint32_t numImports, uint32_t strTable, uint16_t perLib, uint32_t thunkVA)
++{
++    const size_t lib = sizeof(Xex2ImportLibrary), desc = sizeof(Xex2ImportDescriptor);
++    size_t total = sizeof(Xex2ImportHeader) + strTable + numImports * (lib + perLib * desc);
++    Bytes b(total, 0);
++    be32(b, 0, uint32_t(total)); be32(b, 4, strTable); be32(b, 8, numImports);
++    const char* nm = "xam.xex";
++    if (strTable >= 8) memcpy(&b[12], nm, 8);
++    size_t pos = 12 + strTable;
++    for (uint32_t i = 0; i < numImports; i++)
++    {
++        be16(b, pos + 36, 0); // name
++        be16(b, pos + lib - 2, perLib);
++        for (uint16_t d = 0; d < perLib; d++) be32(b, pos + lib + d * desc, thunkVA);
++        pos += lib + perLib * desc;
++    }
++    return b;
++}
++
++
++namespace fs = std::filesystem;
++static void Write(const fs::path& p, const Bytes& b) { std::ofstream f(p, std::ios::binary); f.write((const char*)b.data(), std::streamsize(b.size())); }
++static int Run(const fs::path& in, const fs::path& out)
++{
++    std::string cmd = std::string("\"") + XEX_REPORT_PATH + "\" \"" + in.string() + "\" > \"" + out.string() + "\" 2>&1";
++#ifdef _WIN32
++    cmd = "\"" + cmd + "\"";
++#endif
++    int rc = std::system(cmd.c_str());
++#ifndef _WIN32
++    if (WIFSIGNALED(rc)) return 1000 + WTERMSIG(rc);
++    return WEXITSTATUS(rc);
++#else
++    return rc;
++#endif
++}
++static std::string Slurp(const fs::path& p) { std::ifstream f(p, std::ios::binary); std::stringstream s; s << f.rdbuf(); return s.str(); }
++static bool Has(const std::string& s, const char* t) { return s.find(t) != std::string::npos; }
++
++int main()
++{
++    const fs::path dir = fs::temp_directory_path() / "xex_report_test"; fs::create_directories(dir);
++    const fs::path out = dir / "out.txt";
++
++    { Spec s; s.imports = ImportBlob(1, 8, 2, 0x82001000); Write(dir / "ok.xex", Build(s));
++      CHECK(Run(dir / "ok.xex", out) == 0); auto t = Slurp(out);
++      CHECK(Has(t, "stage 1")); CHECK(Has(t, "[PASS   ] stage 2")); CHECK(Has(t, "entry point       : 0x82001000")); CHECK(Has(t, "image base        : 0x82000000"));
++      CHECK(Has(t, "xam.xex")); CHECK(Has(t, "2 import records")); CHECK(Has(t, "payload is not encrypted")); CHECK(!Has(t, dir.string().c_str())); }   // no absolute path in the report
++    { Spec s; s.enc = 1; Write(dir / "enc.xex", Build(s)); CHECK(Run(dir / "enc.xex", out) == 0); auto t = Slurp(out);
++      CHECK(Has(t, "normal encryption")); CHECK(Has(t, "THIS TOOL DOES NOT")); }
++    { Spec s; s.comp = 3; Write(dir / "delta.xex", Build(s)); CHECK(Run(dir / "delta.xex", out) == 2); }
++    { Bytes b = Build(Spec{}); b.resize(30); Write(dir / "trunc.xex", b); CHECK(Run(dir / "trunc.xex", out) == 2); CHECK(Has(Slurp(out), "FAIL")); }
++    { Bytes b = Build(Spec{}); b[0] = 'Q'; Write(dir / "magic.xex", b); CHECK(Run(dir / "magic.xex", out) == 2); }
++    { Write(dir / "empty.xex", Bytes{}); CHECK(Run(dir / "empty.xex", out) == 1); }
++    CHECK(Run(dir / "missing.xex", out) == 1);
++    // every truncation length of a valid file must give a clean exit (never a crash)
++    { Spec s; s.imports = ImportBlob(1, 8, 1, 0x82001000); Bytes b = Build(s);
++      for (size_t n = 1; n < b.size(); n += (n < 600 ? 1 : 211)) { Bytes t(b.begin(), b.begin() + n); Write(dir / "t.xex", t); int rc = Run(dir / "t.xex", out); CHECK(rc == 0 || rc == 2); } }
++
++    fs::remove_all(dir);
++    if (g_failures == 0) { std::printf("PASS: XexReport tests (synthetic files)\n"); return 0; }
++    std::printf("FAILED: %d check(s)\n", g_failures);
++    return 1;
++}
