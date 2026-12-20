@@ -63,3 +63,29 @@ Build notes:
 - `PkgTool.Core` asks for .NET Core 3.0. `DOTNET_ROLL_FORWARD=Major` let it run on an installed .NET 6.
 
 This proves the PS4 homebrew toolchain works on this PC and console. It says nothing about Hulk.
+
+## M1: `hulk_probe_ps4` first run on the PS4 (2026-12-20)
+
+Built with OpenOrbis on the maintainer's Windows PC, installed as a fake PKG on PS4 firmware 9.00 with GoldHEN, run once. Numbers were copied by the maintainer from the on-screen dialog pages (two pages). One run only. Threads were off. The log file `/data/hulk_probe_log.txt` opened ("log: ok"); its contents were not copied.
+
+| Measurement | Result |
+|---|---|
+| CPU vendor | AuthenticAMD |
+| SSE2 / SSE3 / SSSE3 / SSE4.1 / SSE4.2 / POPCNT | all present |
+| AVX / F16C | present (CPUID bit; whether the OS enables AVX state is UNKNOWN) |
+| FMA / AVX2 / BMI2 | absent |
+| BMI1 | present |
+| Page size | 16384 bytes |
+| Anonymous `mmap` via the C library | 64, 128, 256 MiB ok; 512, 1024, 1536, 2048 MiB FAILED |
+| `mmap` hint `0x82000000` (16 MiB) | returned the exact address |
+| `memcpy` (rough, 8 x 32 MiB) | 2782 MiB/s |
+| Integer loop (rough) | 144 M iterations/s |
+
+Reading (see limits):
+- The feature set is consistent with a Jaguar-class CPU: no AVX2, no FMA. Generated code must not assume AVX2 or FMA.
+- The page size is 16 KiB, not 4 KiB. Host code that assumes 4 KiB pages needs checking.
+- The 256 to 512 MiB `mmap` limit is a limit of this allocation path (C library `mmap`). It is NOT the console's total memory. The PS4 also has direct memory, which this probe did not use. Total usable memory is UNKNOWN until a direct-memory probe runs.
+- The Xbox 360 base address `0x82000000` can be mapped at its exact address (16 MiB tested, only that address checked).
+- The speed numbers are rough single runs. The integer loop uses a `volatile` variable, so it measures load/store plus multiply latency, not general CPU speed. Do not compare them with other machines as a benchmark.
+
+Not a Hulk result. No game code or data was involved.

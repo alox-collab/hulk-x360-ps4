@@ -53,8 +53,8 @@
       "state": "build_package_install_run_verified_on_ps4_9_00_dialogs_sample"
     },
     "ps4_hardware_probe_m1": {
-      "percent": 20,
-      "state": "ps4_port_written_host_logic_tested_openorbis_build_not_yet_run"
+      "percent": 60,
+      "state": "first_run_on_ps4_9_00_done_direct_memory_and_threads_not_yet_measured"
     }
   },
   "known_blocker": {
@@ -63,7 +63,7 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "M1: port hulk_probe to the OpenOrbis API (log file plus on-screen dialog), build, run on PS4 9.00, read the numbers. Maintainer decision on decryption policy still open.",
+  "next_gate": "M1b: probe PS4 direct memory and thread creation via kernel APIs (check header names first), then M2. Maintainer decision on decryption policy still open.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
@@ -85,8 +85,16 @@
     "xenonrecomp_patches_windows_tests_pass": true,
     "real_hulk_xex_loaded_or_decrypted": false,
     "ps4_hello_world_built": true,
-    "hulk_probe_run_on_ps4": false,
+    "hulk_probe_run_on_ps4": true,
     "patch_0005_windows_tests_pass": true,
     "ps4_homebrew_sample_ran_on_console": true
+  },
+  "measured_on_ps4": {
+    "cpu": "AuthenticAMD, no AVX2/FMA/BMI2",
+    "page_size": 16384,
+    "mmap_ok_mib": 256,
+    "mmap_failed_from_mib": 512,
+    "mmap_hint_0x82000000": "exact",
+    "note": "mmap limit is the C library path only; direct memory not measured"
   }
 }

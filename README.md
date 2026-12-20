@@ -14,7 +14,7 @@
 | XenonRecomp hardening patches (bounds checks, tests) | 100% | Done; 7/7 tests pass on Windows (synthetic data) |
 | Read-only XEX metadata inspector (`XexReport`) | 100% | Done; real Hulk header passes both stages (metadata only) |
 | PS4 toolchain validation (M0) | 100% | Done 2026-12-20: OpenOrbis built, packaged, installed and run on PS4 9.00 (sample app only; [results](docs/TEST_RESULTS_2026-12-19.md)) |
-| PS4 hardware probe (M1) | 20% | [`hulk_probe_ps4`](docs/M1_HULK_PROBE_GUIDE.md) written (dialog and log output); host logic tested on Linux only, not yet built with OpenOrbis or run on the PS4 |
+| PS4 hardware probe (M1) | 60% | First run on PS4 9.00 done (2026-12-20): Jaguar-like CPU, 16 KiB pages, C-library `mmap` stops between 256 and 512 MiB (direct memory not yet measured), `0x82000000` mappable. [Results](docs/TEST_RESULTS_2026-12-19.md) |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
 | Xbox runtime/kernel services on PS4 | 0% | Not implemented |
 | Xenos graphics on PS4 | 0% | Not implemented |
