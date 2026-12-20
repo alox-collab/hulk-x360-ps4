@@ -53,8 +53,8 @@
       "state": "build_package_install_run_verified_on_ps4_9_00_dialogs_sample"
     },
     "ps4_hardware_probe_m1": {
-      "percent": 60,
-      "state": "v0_1_run_on_ps4_v0_2_direct_memory_and_threads_written_not_yet_run"
+      "percent": 75,
+      "state": "v0_2_run_on_ps4_direct_memory_3_gib_ok_thread_timing_unexplained"
     }
   },
   "known_blocker": {
@@ -95,6 +95,11 @@
     "mmap_ok_mib": 256,
     "mmap_failed_from_mib": 512,
     "mmap_hint_0x82000000": "exact",
-    "note": "mmap limit is the C library path only; direct memory not measured"
+    "note": "mmap limit is the C library path (flexible memory); direct memory at least 3 GiB usable",
+    "direct_memory_total_mib": 4608,
+    "direct_memory_allocated_ok_mib": 3072,
+    "flexible_memory_available_mib": 440,
+    "cpu_freq_raw": 1600000000,
+    "thread_scaling": "unreliable_unexplained"
   }
 }

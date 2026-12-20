@@ -89,3 +89,22 @@ Reading (see limits):
 - The speed numbers are rough single runs. The integer loop uses a `volatile` variable, so it measures load/store plus multiply latency, not general CPU speed. Do not compare them with other machines as a benchmark.
 
 Not a Hulk result. No game code or data was involved.
+
+## M1b: `hulk_probe_ps4` 0.2 on the PS4 (2026-12-20)
+
+Same setup as the first run. The maintainer copied the log text and the four dialog pages; they match. One run.
+
+| Measurement | Result |
+|---|---|
+| Direct memory total reported by the kernel | 4608 MiB |
+| Direct memory allocated, mapped, written and read back | 3072 MiB in 12 steps of 256 MiB, no failure (the probe's cap; real limit is between 3072 and 4608 MiB, not measured). Pattern checked in the first 8 MiB of each chunk only (bad=0) |
+| Flexible memory available (call used with a pointer passed as an integer; header declaration differs) | 440 MiB, return code 0 |
+| C-library `mmap` | 64/128/256 MiB ok, 512 MiB failed (consistent with the 440 MiB flexible budget) |
+| CPU frequency (raw value) | 1600000000 |
+| CPU mode | 2 (meaning UNKNOWN) |
+| `memcpy` (rough) | 2834 MiB/s |
+| Thread test, same fixed work per thread | 1 thread 0.03 s; 2 threads 0.29 s; 4 threads 1.10 s; 6 threads 1.55 s; all threads were created |
+
+Reading and limits:
+- At least 3 GiB of direct memory can be allocated and used by the CPU on this setup. That is enough in principle for a 512 MB Xbox 360 guest address space plus host data. Not tested: mapping it at a fixed guest address, GPU access, what happens when a game also needs video memory.
+- The thread timings are **UNRELIABLE and UNEXPLAINED**. If cores ran in parallel the four times should be similar. Candidates: threads sharing one core, the spinning main thread taking time, clock behaviour, unoptimised code. The 1-thread time is also faster than expected for unoptimised code at 1.6 GHz. No conclusion about core count is drawn.
