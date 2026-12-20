@@ -21,6 +21,7 @@ mv dialogs hulk_m2
 rm -rf hulk_m2/x64 eboot.bin pkg.gp4 ./*.pkg sce_sys/param.sfo
 rm -f hulk_m2/*.c hulk_m2/*.cpp
 cp "$here/runtime/m2_runtime.cpp" hulk_m2/main.cpp
+cp "$here/runtime/ps4_compat.h" hulk_m2/ps4_compat.h
 cp "$here"/generated/*.h "$here"/generated/*.cpp hulk_m2/
 sed -i -E 's/^(TITLE[[:space:]]*:=).*/\1 Hulk M2 Test/; s/^(TITLE_ID[[:space:]]*:=).*/\1 BREW00098/; s/^(CONTENT_ID[[:space:]]*:=).*/\1 IV0000-BREW00098_00-HULKM20000000000/' Makefile
 n=$(grep -cE '^(TITLE|TITLE_ID|CONTENT_ID)[[:space:]]*:=' Makefile)
