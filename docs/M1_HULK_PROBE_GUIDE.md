@@ -53,3 +53,13 @@ New in 0.3:
 - Virtual reservation: 1, 2, 4 and 8 GiB `PROT_NONE` reservations.
 - Guest base: 512 MiB of direct memory mapped at `0x82000000` with `MAP_FIXED` (value 0x10 UNVERIFIED), 8 MiB written and read at each end.
 - Suggested extra run: build with `EXTRAFLAGS="-O2"` as well, because the sample Makefile builds without optimisation.
+
+## Version 0.4 (M1d, 2026-12-20): correct clock, thread parallelism, more fixed regions
+Status: **written, NOT yet built with OpenOrbis or run on the PS4.** Host-tested on a 2-core Linux sandbox; console branch syntax-checked against stand-in headers.
+
+Why: the 0.3 run showed that `clock_gettime(1)` did not advance during a 0.5 s sleep on the console, so thread timings were CPU-time numbers and could not show whether threads run in parallel.
+
+New in 0.4:
+- Clock selection: ids 1, 4 and 0 are each measured across `usleep(200000)` next to the CPU tick counter. The first clock that reads about 0.2 s is used. If none does, the tick counter at an assumed 1.6 GHz is used and the log says so.
+- The thread test then runs with that clock (counts 1, 2, 4, 6, 1, 6, per-thread times). Real parallelism shows as roughly equal times for all counts up to the number of usable cores.
+- Fixed 32 MiB direct-memory mappings at 0x10000000, 0x40000000, 0x70000000, 0x90000000, 0xA0000000, 0xC0000000 and 0xE0000000 (common 32-bit test addresses, no claim about any layout), each with a pattern check at both ends.

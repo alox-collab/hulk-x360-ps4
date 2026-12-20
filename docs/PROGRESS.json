@@ -54,7 +54,7 @@
     },
     "ps4_hardware_probe_m1": {
       "percent": 80,
-      "state": "v0_3_run_clock_bug_found_fixed_guest_base_map_ok_next_v0_4"
+      "state": "v0_3_run_clock_bug_found_v0_4_written_not_yet_run"
     }
   },
   "known_blocker": {

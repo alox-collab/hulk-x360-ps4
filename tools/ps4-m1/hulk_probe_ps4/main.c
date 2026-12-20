@@ -1,9 +1,12 @@
 /*
- * hulk_probe_ps4 0.3: diagnostic program for milestone M1. NOT the game, NOT a port.
+ * hulk_probe_ps4 0.4: diagnostic program for milestone M1. NOT the game, NOT a port.
  * Measures on the real console: CPU features, page size, anonymous mappings (C library mmap),
  * kernel memory sizes, direct memory (allocate + map + touch, 256 MiB steps up to 3 GiB),
  * the 0x82000000 address hint, memory copy speed, a rough integer loop speed,
  * and thread scaling (1, 2, 4, 6 threads doing the same fixed work).
+ * 0.4 fixes the timing clock (0.3 showed clock_gettime(1) does not track wall time on the
+ * console): the clock is now chosen by testing ids 1, 4, 0 against a real sleep and the CPU tick
+ * counter, and it adds fixed 32 MiB direct-memory mappings at six more 32-bit addresses.
  * 0.3 adds: a clock check (usleep vs clock_gettime vs the CPU tick counter), per-thread run
  * times with a sleeping main thread, a big PROT_NONE address reservation test, and a test that
  * maps 512 MiB of direct memory at the Xbox 360 image base 0x82000000 with MAP_FIXED.
@@ -73,11 +76,21 @@ static void say(const char* fmt, ...)
     if (g_sumLen + n < sizeof g_sum - 1) { memcpy(g_sum + g_sumLen, line, n + 1); g_sumLen += n; }
 }
 
-static double now_s(void)
+static int g_clk = 1;          /* clock id used by now_s(); chosen by clock_check() */
+static int g_clk_tsc = 0;      /* 1 = fall back to the CPU tick counter */
+static double g_tsc_hz = 1.6e9;
+
+static double raw_clock(int id)
 {
     struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
+    if (clock_gettime(id, &t) != 0) return -1.0;
     return (double)t.tv_sec + t.tv_nsec / 1e9;
+}
+
+static double now_s(void)
+{
+    if (g_clk_tsc) return (double)__builtin_ia32_rdtsc() / g_tsc_hz;
+    return raw_clock(g_clk);
 }
 
 static void cpu_features(void)
@@ -105,13 +118,21 @@ static void cpu_features(void)
 
 static void clock_check(void)
 {
-    unsigned long long c0 = __builtin_ia32_rdtsc();
-    double t0 = now_s();
-    usleep(500000);
-    double t1 = now_s();
-    unsigned long long c1 = __builtin_ia32_rdtsc();
-    say("usleep 0.5 s measured %.3f s\n", t1 - t0);
-    say("tick counter %.0f MHz\n", (t1 > t0) ? (double)(c1 - c0) / (t1 - t0) / 1e6 : 0.0);
+    static const int ids[] = { 1, 4, 0 };
+    int chosen = -1;
+    for (size_t i = 0; i < sizeof ids / sizeof ids[0]; i++)
+    {
+        double a = raw_clock(ids[i]);
+        unsigned long long c0 = __builtin_ia32_rdtsc();
+        usleep(200000);
+        unsigned long long c1 = __builtin_ia32_rdtsc();
+        double b = raw_clock(ids[i]);
+        double d = (a < 0 || b < 0) ? -1.0 : b - a;
+        say("clock %d: %.4f s; ticks/1.6GHz %.4f s\n", ids[i], d, (double)(c1 - c0) / 1.6e9);
+        if (chosen < 0 && d > 0.15 && d < 0.30) chosen = ids[i];
+    }
+    if (chosen >= 0) { g_clk = chosen; say("using clock %d\n", chosen); }
+    else { g_clk_tsc = 1; say("no clock tracks sleep: using tick counter at 1.6 GHz (assumed)\n"); }
 }
 
 #ifndef HULK_PROBE_HOST
@@ -184,6 +205,31 @@ static void fixed_guest_probe(void)
     for (size_t o = len - (8u << 20); o < len; o += 65536) if (((volatile unsigned char*)addr)[o] != 0xA5) bad++;
     say("fixed map %s, bad=%d\n", addr == (void*)(uintptr_t)0x82000000u ? "at exact address" : "at OTHER address", bad);
 }
+
+/* more fixed direct-memory mappings at common 32-bit test addresses (not a claim about any layout) */
+static void fixed_extra_probe(void)
+{
+    static const unsigned addrs[] = { 0x10000000u, 0x40000000u, 0x70000000u, 0x90000000u, 0xA0000000u, 0xC0000000u, 0xE0000000u };
+    const size_t len = 32u << 20;
+    off_t total = (off_t)sceKernelGetDirectMemorySize();
+    for (size_t i = 0; i < sizeof addrs / sizeof addrs[0]; i++)
+    {
+        say("try fixed 32 MiB at 0x%08x\n", addrs[i]);
+        off_t phys = 0;
+        int rc = sceKernelAllocateDirectMemory(0, total, len, 0x10000, 0, &phys);
+        if (rc < 0) { say("alloc FAILED rc=0x%08x\n", (unsigned)rc); break; }
+        void* addr = (void*)(uintptr_t)addrs[i];
+        rc = sceKernelMapDirectMemory(&addr, len, 3, 0x10, phys, 0x10000);
+        if (rc < 0) { say("fixed 0x%08x: map FAILED rc=0x%08x\n", addrs[i], (unsigned)rc); sceKernelReleaseDirectMemory(phys, len); continue; }
+        unsigned char pat = (unsigned char)(addrs[i] >> 24);
+        int bad = 0;
+        for (size_t o = 0; o < (1u << 20); o += 65536) ((volatile unsigned char*)addr)[o] = pat;
+        for (size_t o = len - (1u << 20); o < len; o += 65536) ((volatile unsigned char*)addr)[o] = pat;
+        for (size_t o = 0; o < (1u << 20); o += 65536) if (((volatile unsigned char*)addr)[o] != pat) bad++;
+        for (size_t o = len - (1u << 20); o < len; o += 65536) if (((volatile unsigned char*)addr)[o] != pat) bad++;
+        say("fixed 0x%08x: %s, bad=%d\n", addrs[i], addr == (void*)(uintptr_t)addrs[i] ? "exact address" : "OTHER address", bad);
+    }
+}
 #endif
 
 /* thread scaling: each thread does the same fixed register-only integer work */
@@ -223,7 +269,7 @@ static void show_pages(void);
 
 static void run_probe(void)
 {
-    say("hulk_probe_ps4 0.3\n");
+    say("hulk_probe_ps4 0.4\n");
     say("log: %s\n", g_log ? "ok" : "NOT OPENED");
     say("ptr %zu bytes, page %ld\n", sizeof(void*), (long)sysconf(_SC_PAGESIZE));
     say("STEP 1 cpu\n");
@@ -257,6 +303,8 @@ static void run_probe(void)
     virtual_probe();
     say("STEP 4a fixed guest map\n");
     fixed_guest_probe();
+    say("STEP 4b more fixed regions\n");
+    fixed_extra_probe();
     say("STEP 4 direct memory\n");
     direct_memory_probe();
 #endif
