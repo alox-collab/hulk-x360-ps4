@@ -1,7 +1,7 @@
 # Milestone M1: measure the PS4 with `hulk_probe_ps4`
 
 Status (2026-12-20): **built with OpenOrbis and run once on a PS4 (firmware 9.00). Results are in `docs/TEST_RESULTS_2026-12-19.md`. Direct memory and threads are not measured yet.**
-Checks done so far (sandbox, Linux): the portable logic compiles without warnings and runs (`-DHULK_PROBE_HOST`); the console branch passes a syntax check against stand-in headers only. A real OpenOrbis build is still UNKNOWN.
+Checks done so far (sandbox, Linux): the portable logic compiles without warnings and runs (`-DHULK_PROBE_HOST`); the console branch passes a syntax check against stand-in headers only. The real OpenOrbis build and a first console run have since succeeded (see the status line above).
 
 ## What it measures
 CPU feature flags (Jaguar should report no AVX2/BMI), page size, large anonymous `mmap` sizes (64 MiB to 2048 MiB, only the first 64 MiB touched), whether the address hint `0x82000000` is honoured, memory copy speed, a rough integer loop speed. Threads are off by default (`-DHULK_PROBE_THREADS=1`, untested).
