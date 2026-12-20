@@ -26,7 +26,7 @@ cid=$(sed -n 's/^CONTENT_ID[[:space:]]*:=[[:space:]]*//p' Makefile)
 grep -q '\.cpp' Makefile || { echo "FAIL: Makefile does not seem to build .cpp files. Send me: grep -n 'FILES' Makefile"; exit 2; }
 # link the video, pad and user-service libraries: append to the existing LIBS line
 if grep -qE '^LIBS[[:space:]]*[:+]?=' Makefile; then
-  sed -i -E '0,/^LIBS[[:space:]]*[:+]?=.*/s//& -lSceVideoOut -lScePad -lSceUserService/' Makefile
+  sed -i -E '0,/^LIBS[[:space:]]*[:+]?=.*/s//& -lSceVideoOut -lScePad -lSceUserService -lc++/' Makefile
 else
   echo "FAIL: no LIBS line in Makefile. Send me: grep -n 'LIBS\|LFLAGS\|-lSce' Makefile"; exit 2
 fi

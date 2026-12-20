@@ -28,6 +28,9 @@ cp "$root"/src/kernel/*.cpp "$root"/src/kernel/*.hpp "$root"/src/kernel/*.inc hu
 mkdir -p hulk_m3/hulk/kernel
 cp "$root"/include/hulk/kernel/*.hpp hulk_m3/hulk/kernel/
 sed -i -E 's/^(TITLE[[:space:]]*:=).*/\1 Hulk M3 Test/; s/^(TITLE_ID[[:space:]]*:=).*/\1 BREW00097/; s/^(CONTENT_ID[[:space:]]*:=).*/\1 IV0000-BREW00097_00-HULKM30000000000/' Makefile
+# the kernel layer uses new/delete, std::string, exceptions: link the C++ runtime
+sed -i -E '0,/^LIBS[[:space:]]*[:+]?=.*/s//& -lc++/' Makefile
+grep -nE "^LIBS" Makefile
 n=$(grep -cE '^(TITLE|TITLE_ID|CONTENT_ID)[[:space:]]*:=' Makefile)
 [ "$n" -eq 3 ] || { echo "FAIL: expected 3 metadata lines in Makefile, found $n"; exit 2; }
 cid=$(sed -n 's/^CONTENT_ID[[:space:]]*:=[[:space:]]*//p' Makefile)
