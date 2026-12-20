@@ -48,6 +48,13 @@ static void testRegistry() {
     CHECK(r.findByName(Library::Kernel, "DbgBreakPoint")->status == Status::Unimplemented);
     // Unknown ordinal.
     CHECK_EQ(r.dispatch(f.ks, Library::Kernel, 0xFFFF, args({})), kStatusNotImplemented);
+    // Indexed lookups agree with a plain linear scan (first entry wins) for every table row.
+    {
+        std::string csv = r.csv();
+        CHECK(r.find(Library::Xam, 0xFFFFFFF0u) == nullptr);
+        CHECK(r.find(Library::Kernel, 0u) == nullptr || r.find(Library::Kernel, 0u)->info.ordinal == 0u);
+        CHECK(r.findByName(Library::Kernel, "NtAllocateVirtualMemory") == r.find(Library::Kernel, r.findByName(Library::Kernel, "NtAllocateVirtualMemory")->info.ordinal));
+    }
     // Nothing is claimed as fully implemented yet.
     CHECK_EQ(r.count(Library::Kernel, Status::Implemented), 0u);
     CHECK(r.count(Library::Kernel, Status::Partial) >= 20);

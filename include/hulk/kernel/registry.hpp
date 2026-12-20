@@ -9,6 +9,7 @@
 #include <atomic>
 #include <mutex>
 #include <memory>
+#include <unordered_map>
 
 namespace hulk::kernel {
 
@@ -76,6 +77,8 @@ public:
 
 private:
     std::vector<std::unique_ptr<ImportEntry>> entries_;
+    std::vector<ImportEntry*> byOrdinal_[2];  // direct index by ordinal (O(1) find), one per library
+    std::unordered_map<std::string, ImportEntry*> byName_[2];
 };
 
 }  // namespace hulk::kernel
