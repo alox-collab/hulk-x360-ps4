@@ -15,7 +15,7 @@ W="$HOME/m3/proj-$ts"
 bash "$P/tools/ps4-m3/make-m3-project.sh" "$W" || { echo "FAIL: project script"; exit 2; }
 simde=$(cat "$W/simde_dir.txt")
 cd "$W/samples/hulk_m3" || exit 2
-make CC=clang CCX=clang++ LD=ld.lld CDIR=windows EXTRAFLAGS="-std=c++17 -DHULK_NO_THREADS -I$W/samples/hulk_m3/hulk_m3 -include $W/samples/hulk_m3/hulk_m3/ps4_compat.h -O2 -msse4.2 -isystem $simde" > "$W/build.log" 2>&1
+make CC=clang CCX=clang++ LD=ld.lld CDIR=windows EXTRAFLAGS="-std=c++17 -DHULK_NO_THREADS -DHULK_PS4 -I$W/samples/hulk_m3/hulk_m3 -include $W/samples/hulk_m3/hulk_m3/ps4_compat.h -O2 -msse4.2 -isystem $simde" > "$W/build.log" 2>&1
 rc=$?
 pkg=$(ls ./*.pkg 2>/dev/null | head -1)
 if [ "$rc" -ne 0 ] || [ -z "$pkg" ]; then

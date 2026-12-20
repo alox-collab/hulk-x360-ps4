@@ -1,6 +1,11 @@
 #include "hulk/kernel/kernel.hpp"
 #include "critical_section_host.hpp"
+#ifdef HULK_PS4
+// The OpenOrbis libc headers do not declare these.
+extern "C" int usleep(unsigned int);
+#else
 #include <unistd.h>
+#endif
 #include <cstdarg>
 #include <cstdio>
 #include <time.h>
@@ -10,10 +15,10 @@ namespace hulk::kernel {
 namespace {
 uint64_t defaultUnixTimeNs() {
     struct timespec t;
-    clock_gettime(CLOCK_REALTIME, &t);
+    clock_gettime(0 /* realtime; CLOCK_REALTIME is not declared by the PS4 headers */, &t);
     return uint64_t(t.tv_sec) * 1000000000ull + uint64_t(t.tv_nsec);
 }
-void defaultSleep(uint64_t ns) { usleep(static_cast<useconds_t>(ns / 1000)); }
+void defaultSleep(uint64_t ns) { usleep(static_cast<unsigned int>(ns / 1000)); }
 }  // namespace
 
 KernelState::KernelState(GuestMemory mem, uint32_t vlo, uint32_t vhi, uint32_t plo, uint32_t phi)
