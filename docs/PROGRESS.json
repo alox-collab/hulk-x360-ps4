@@ -1,6 +1,6 @@
 {
   "project": "The Incredible Hulk (2008) Xbox 360 to PS4",
-  "updated": "2026-12-20",
+  "updated": "2026-12-21",
   "goal": "Full-game PS4 homebrew port with a purpose-built EBOOT/PKG and verified gameplay",
   "playable_port_percent": 0,
   "workstreams": {
@@ -21,8 +21,8 @@
       "state": "not_implemented"
     },
     "xbox_runtime_services_on_ps4": {
-      "percent": 0,
-      "state": "not_implemented"
+      "percent": 3,
+      "state": "registry_2657_entries_22_of_887_kernel_functions_partial_0_xam_host_tested_ps4_run_not_reported"
     },
     "xenos_graphics_on_ps4": {
       "percent": 0,
@@ -55,6 +55,14 @@
     "ps4_hardware_probe_m1": {
       "percent": 100,
       "state": "done_v0_4_run_on_ps4_9_00_all_probe_questions_answered"
+    },
+    "ps4_synthetic_recompile_m2": {
+      "percent": 100,
+      "state": "synthetic_powerpc_recompiled_and_run_on_ps4_9_00_12_of_12_checks_pass"
+    },
+    "ps4_graphics_experiment_g1": {
+      "percent": 5,
+      "state": "source_written_not_built_not_run"
     }
   },
   "known_blocker": {
@@ -63,7 +71,7 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "M2: synthetic PowerPC program through XenonRecomp, run on PS4 and compare with host. Maintainer decision on decryption policy still open.",
+  "next_gate": "M3: run the synthetic kernel-call test on the PS4 (needs maintainer report), then G1 graphics experiment, then more kernel imports (files, kernel objects, XAM). Maintainer prepares any real game input independently; decryption is not implemented or guided by this project.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
@@ -75,7 +83,13 @@
     "m0_guide": "docs/M0_OPENORBIS_GUIDE.md",
     "m0_env_check": "tools/ps4-m0/check-m0-env.sh",
     "m1_guide": "docs/M1_HULK_PROBE_GUIDE.md",
-    "m1_probe_source": "tools/ps4-m1/hulk_probe_ps4/main.c"
+    "m1_probe_source": "tools/ps4-m1/hulk_probe_ps4/main.c",
+    "m2_results": "docs/TEST_RESULTS_2026-12-21.md",
+    "m3_kernel_layer": "docs/M3_KERNEL_LAYER.md",
+    "m3_source": "src/kernel/",
+    "m3_ps4_test": "tools/ps4-m3/",
+    "g1_graphics": "docs/G1_GRAPHICS_EXPERIMENT.md",
+    "g1_source": "tools/ps4-g1/"
   },
   "claims": {
     "hulk_eboot_exists": false,
@@ -87,7 +101,12 @@
     "ps4_hello_world_built": true,
     "hulk_probe_run_on_ps4": true,
     "patch_0005_windows_tests_pass": true,
-    "ps4_homebrew_sample_ran_on_console": true
+    "ps4_homebrew_sample_ran_on_console": true,
+    "recompiled_synthetic_code_ran_on_ps4": true,
+    "kernel_layer_tests_pass_on_host": true,
+    "kernel_layer_run_on_ps4": false,
+    "ps4_graphics_frame_shown": false,
+    "any_xbox_import_marked_fully_implemented": false
   },
   "measured_on_ps4": {
     "cpu": "AuthenticAMD, no AVX2/FMA/BMI2",

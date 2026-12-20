@@ -80,3 +80,11 @@ A checkbox is complete only when code and reproducible evidence exist.
 M0 (OpenOrbis `hello_world` on the PS4) then M1 (`hulk_probe`). Earlier text follows.
 
 Phase 1 / Phase 2 preparation. Source audit and handoff documentation are complete. No PS4 sample build is recorded, no PS4 runtime port has started, and playable Hulk port progress remains 0%.
+
+
+## Current gate (updated 2026-12-21)
+
+- M0 toolchain, M1 hardware probe, M2 synthetic recompile on PS4: done.
+- M3 in progress: kernel layer tranche 1 (22 Partial imports, host tests pass), synthetic kernel-call test built on the maintainer PC, PS4 result pending.
+- G1 in progress: first graphics experiment (CPU-drawn frames, flip, pad, frame times). Written, not run.
+- Next: file access and kernel objects imports, XAM basics, PS4 threads via the system thread API, performance measurements on synthetic workloads. No performance claim until measured.
