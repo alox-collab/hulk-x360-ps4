@@ -1,9 +1,12 @@
 /*
- * hulk_probe_ps4 0.2: diagnostic program for milestone M1. NOT the game, NOT a port.
+ * hulk_probe_ps4 0.3: diagnostic program for milestone M1. NOT the game, NOT a port.
  * Measures on the real console: CPU features, page size, anonymous mappings (C library mmap),
  * kernel memory sizes, direct memory (allocate + map + touch, 256 MiB steps up to 3 GiB),
  * the 0x82000000 address hint, memory copy speed, a rough integer loop speed,
  * and thread scaling (1, 2, 4, 6 threads doing the same fixed work).
+ * 0.3 adds: a clock check (usleep vs clock_gettime vs the CPU tick counter), per-thread run
+ * times with a sleeping main thread, a big PROT_NONE address reservation test, and a test that
+ * maps 512 MiB of direct memory at the Xbox 360 image base 0x82000000 with MAP_FIXED.
  * Output: (1) a log file, one line at a time, with "STEP n" markers written BEFORE each
  *         risky step so a crash shows where it happened;
  *         (2) message dialogs in pages. Results so far are shown BEFORE the thread test, so a
@@ -100,6 +103,17 @@ static void cpu_features(void)
     else say("avx2/bmi: leaf 7 absent\n");
 }
 
+static void clock_check(void)
+{
+    unsigned long long c0 = __builtin_ia32_rdtsc();
+    double t0 = now_s();
+    usleep(500000);
+    double t1 = now_s();
+    unsigned long long c1 = __builtin_ia32_rdtsc();
+    say("usleep 0.5 s measured %.3f s\n", t1 - t0);
+    say("tick counter %.0f MHz\n", (t1 > t0) ? (double)(c1 - c0) / (t1 - t0) / 1e6 : 0.0);
+}
+
 #ifndef HULK_PROBE_HOST
 static void kernel_info(void)
 {
@@ -137,20 +151,56 @@ static void direct_memory_probe(void)
     }
     say("direct result: %zu MiB usable\n", got >> 20);
 }
+
+static void virtual_probe(void)
+{
+    static const size_t gib[] = { 1, 2, 4, 8 };
+    for (size_t i = 0; i < sizeof gib / sizeof gib[0]; i++)
+    {
+        say("try reserve %zu GiB (no access)\n", gib[i]);
+        void* p = mmap(NULL, gib[i] << 30, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (p == MAP_FAILED) { say("reserve %zu GiB: FAILED\n", gib[i]); continue; }
+        say("reserve %zu GiB: ok at %p\n", gib[i], p);
+        munmap(p, gib[i] << 30);
+    }
+}
+
+/* maps 512 MiB of direct memory at the Xbox 360 image base. flag 0x10 = MAP_FIXED (UNVERIFIED value) */
+static void fixed_guest_probe(void)
+{
+    const size_t len = 512u << 20;
+    off_t total = (off_t)sceKernelGetDirectMemorySize();
+    off_t phys = 0;
+    int rc = sceKernelAllocateDirectMemory(0, total, len, 0x10000, 0, &phys);
+    if (rc < 0) { say("fixed test: alloc FAILED rc=0x%08x\n", (unsigned)rc); return; }
+    void* addr = (void*)(uintptr_t)0x82000000u;
+    rc = sceKernelMapDirectMemory(&addr, len, 3, 0x10, phys, 0x10000);
+    say("fixed map 512 MiB at 0x82000000: rc=0x%08x addr=%p\n", (unsigned)rc, addr);
+    if (rc < 0) { sceKernelReleaseDirectMemory(phys, len); return; }
+    int bad = 0;
+    for (size_t o = 0; o < (8u << 20); o += 65536) ((volatile unsigned char*)addr)[o] = 0x5A;
+    for (size_t o = len - (8u << 20); o < len; o += 65536) ((volatile unsigned char*)addr)[o] = 0xA5;
+    for (size_t o = 0; o < (8u << 20); o += 65536) if (((volatile unsigned char*)addr)[o] != 0x5A) bad++;
+    for (size_t o = len - (8u << 20); o < len; o += 65536) if (((volatile unsigned char*)addr)[o] != 0xA5) bad++;
+    say("fixed map %s, bad=%d\n", addr == (void*)(uintptr_t)0x82000000u ? "at exact address" : "at OTHER address", bad);
+}
 #endif
 
 /* thread scaling: each thread does the same fixed register-only integer work */
 static volatile int g_done;
 static uint64_t g_res[8];
+static double g_dur[8];
 static void* tworker(void* p)
 {
     int id = (int)(intptr_t)p;
     uint64_t x = (uint64_t)id + 1;
+    double t0 = now_s();
     for (uint64_t i = 0; i < 30000000ull; i++)
     {
         x = x * 6364136223846793005ull + 1442695040888963407ull;
         __asm__ volatile("" : "+r"(x));   /* keep the compiler from folding the loop away */
     }
+    g_dur[id & 7] = now_s() - t0;
     g_res[id & 7] = x;
     __atomic_fetch_add(&g_done, 1, __ATOMIC_SEQ_CST);
     return NULL;
@@ -164,7 +214,7 @@ static double run_threads(int n, int* created)
     double t0 = now_s();
     for (int i = 0; i < n; i++)
         if (scePthreadCreate(&th, NULL, tworker, (void*)(intptr_t)i, "probe") == 0) c++;
-    while (__atomic_load_n(&g_done, __ATOMIC_SEQ_CST) < c && now_s() - t0 < 30.0) { }
+    while (__atomic_load_n(&g_done, __ATOMIC_SEQ_CST) < c && now_s() - t0 < 30.0) usleep(1000);
     *created = c;
     return now_s() - t0;
 }
@@ -173,11 +223,13 @@ static void show_pages(void);
 
 static void run_probe(void)
 {
-    say("hulk_probe_ps4 0.2\n");
+    say("hulk_probe_ps4 0.3\n");
     say("log: %s\n", g_log ? "ok" : "NOT OPENED");
     say("ptr %zu bytes, page %ld\n", sizeof(void*), (long)sysconf(_SC_PAGESIZE));
     say("STEP 1 cpu\n");
     cpu_features();
+    say("STEP 1b clock check\n");
+    clock_check();
 
 #ifndef HULK_PROBE_HOST
     say("STEP 2 kernel info\n");
@@ -201,6 +253,10 @@ static void run_probe(void)
     }
 
 #ifndef HULK_PROBE_HOST
+    say("STEP 3b virtual reservation\n");
+    virtual_probe();
+    say("STEP 4a fixed guest map\n");
+    fixed_guest_probe();
     say("STEP 4 direct memory\n");
     direct_memory_probe();
 #endif
@@ -234,13 +290,16 @@ static void run_probe(void)
 
     say("STEP 7 threads (same work per thread)\n");
     {
-        static const int counts[] = { 1, 2, 4, 6 };
+        static const int counts[] = { 1, 2, 4, 6, 1, 6 };
         for (size_t i = 0; i < sizeof counts / sizeof counts[0]; i++)
         {
             say("try %d threads\n", counts[i]);
             int created = 0;
             double dt = run_threads(counts[i], &created);
-            say("threads %d: created %d, %.2f s\n", counts[i], created, dt);
+            char each[128]; size_t m = 0; each[0] = 0;
+            for (int k = 0; k < created && k < 6 && m < sizeof each - 12; k++)
+                m += (size_t)snprintf(each + m, sizeof each - m, " %.2f", g_dur[k]);
+            say("threads %d: created %d, wall %.2f s; each:%s\n", counts[i], created, dt, each);
         }
     }
     say("DONE\n");

@@ -41,3 +41,15 @@ New in 0.2:
 
 Run: `bash tools/ps4-m1/make-probe-project.sh ~/m1/probe2` (a new target folder; the script refuses an existing one), then the same `make` line as above.
 Risks: a failed direct-memory call returns a code and the probe stops that step; a crash would end the app (not the console) and the log shows the last step.
+
+## Version 0.3 (M1c, 2026-12-20): explain the thread timing, test the guest address space
+Status: **written, NOT yet built with OpenOrbis or run on the PS4.** Host-tested on a 2-core Linux sandbox (thread times scale as expected there); console branch syntax-checked against stand-in headers.
+
+Why: the 0.2 run on the PS4 gave thread timings that grow much faster than the thread count (1: 0.03 s, 2: 0.29 s, 4: 1.10 s, 6: 1.55 s) and are unexplained.
+
+New in 0.3:
+- Clock check: a 0.5 s `usleep` measured with `clock_gettime` and the CPU tick counter. If the clock is wrong, the old timings are explained.
+- Thread test: the main thread sleeps while waiting (it no longer spins), each thread reports its own run time, and the thread counts run as 1, 2, 4, 6, 1, 6 to expose ordering effects.
+- Virtual reservation: 1, 2, 4 and 8 GiB `PROT_NONE` reservations.
+- Guest base: 512 MiB of direct memory mapped at `0x82000000` with `MAP_FIXED` (value 0x10 UNVERIFIED), 8 MiB written and read at each end.
+- Suggested extra run: build with `EXTRAFLAGS="-O2"` as well, because the sample Makefile builds without optimisation.
