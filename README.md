@@ -16,8 +16,8 @@
 | PS4 toolchain validation (M0) | 100% | Done 2026-12-20: OpenOrbis built, packaged, installed and run on PS4 9.00 (sample app only; [results](docs/TEST_RESULTS_2026-12-19.md)) |
 | PS4 hardware probe (M1) | 100% | Done 2026-12-20 (v0.4 on PS4 9.00): 1.6 GHz, no AVX2/FMA, 6 threads run in parallel, about 3.8 GiB direct memory allocated, fixed mappings work at `0x82000000` and six other 32-bit test addresses, clock id 4 (not 1) tracks real time. [Results](docs/TEST_RESULTS_2026-12-19.md) |
 | Synthetic recompile test on PS4 (M2) | 100% | Done 2026-12-20: PowerPC test code converted by XenonRecomp ran correctly on PS4 9.00 (12 of 12 checks). Synthetic code only. [Results](docs/TEST_RESULTS_2026-12-21.md) |
-| Xbox kernel compatibility layer (M3) | 3% | Implementation coverage: registry has 2657 known kernel/XAM entries; 22 of 887 kernel functions have Partial real behaviour, 0 XAM functions. Host tests pass; maintainer reports synthetic M3 test PASS on PS4 (console log/check count not committed). [Details](docs/M3_KERNEL_LAYER.md) |
-| PS4 graphics experiment (G1) | 5% | Maintainer reports the first CPU-drawn graphics experiment PASS on PS4. This validates basic video-out experiment only; it is not GPU rendering or the Xbox 360 Xenos path. [Details](docs/G1_GRAPHICS_EXPERIMENT.md) |
+| Xbox kernel compatibility layer (M3) | 3% | Implementation coverage: 22/887 kernel functions Partial, 0 XAM functions. PS4 synthetic test PASS, 15/15; guest-to-kernel call measured at 36 ns (single-thread synthetic loop, maintainer-provided log). [Details](docs/M3_KERNEL_LAYER.md) |
+| PS4 graphics experiment (G1) | 5% | PS4 PASS: 211 CPU-drawn frames at 59.9 FPS; 26 pad changes, Cross stopped the run. No GPU rendering or Xbox 360 Xenos path. [Details](docs/G1_GRAPHICS_EXPERIMENT.md) |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
 | Xenos graphics on PS4 | 0% | Not implemented |
 | PS4 audio, input, storage, saves | 0% | Not implemented |
@@ -40,8 +40,9 @@ Percentages describe implementation breadth, not test completion. A milestone ca
 ## Latest verified and reported progress
 
 - M0 (OpenOrbis sample), M1 (hardware probe), and M2 (synthetic recompile): PASS on PS4 9.00 as recorded in the test results.
-- M3 synthetic kernel-call test: PASS on PS4, reported by the maintainer on 2026-12-20. Exact console output/check count was not provided in the repository; the host suite is independently reproducible.
-- G1 first graphics experiment: PASS on PS4, reported by the maintainer on 2026-12-20. It is CPU-drawn presentation/input/timing work, not GPU rendering.
+- M3 synthetic kernel-call test: PASS, 15/15 checks. The PS4 log reports 1,000,000 single-thread calls in 0.036 s, or 36 ns/call, compared with the earlier reported 394 ns/call. This is a repeated cheap function, not a workload-wide benchmark.
+- G1 first graphics experiment: PASS, 211 frames at 59.9 FPS; average frame time 16.68 ms, max 17.05 ms, zero frames above 20 ms, CPU fill average 2.69 ms. Pad input was read; Cross stopped the run. Raw mask mapping beyond the logged Cross bit is not confirmed.
+- Both PS4 packages rebuilt with exit code 0. M3 package hash prefix changed from `b91704d2…` to `87f59910…`; raw logs and package files are not committed.
 - Local host build and test at commit `6523e7a`: CMake 3.28.3 + GCC 13.3.0; all 3 CTest targets pass.
 
 ## Research and implementation history (see [test results](docs/TEST_RESULTS_2026-12-21.md))

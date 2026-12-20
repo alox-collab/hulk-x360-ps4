@@ -8,15 +8,14 @@
 - **Playable Hulk port: 0%.** No Hulk EBOOT/PKG, full-game boot, or gameplay result exists.
 - **M0-M2:** toolchain sample, hardware probe, and synthetic PowerPC recompile have PASS results on PS4 9.00.
 - **M3:** 22 of 887 kernel entries have Partial real behavior; no XAM functions are implemented. Host tests pass. The
-  maintainer reports the synthetic guest-to-kernel test PASS on PS4; the raw console output and exact check count are
-  not present in the repository.
-- **G1:** the maintainer reports the first CPU-drawn graphics experiment PASS on PS4. It does not use GPU rendering or
-  translate Xenos commands.
+  maintainer-provided PS4 log reports 15/15 checks and 36 ns per single-thread synthetic guest-to-kernel call (earlier
+  reported result: 394 ns). This is not a full kernel or game benchmark.
+- **G1:** the maintainer-provided PS4 log reports 211 CPU-drawn frames at 59.9 FPS, 0/201 measured frames above 20 ms,
+  and 26 controller changes; Cross stopped the run. This does not use GPU rendering or translate Xenos commands.
 - **Host suite:** CMake 3.28.3 + GCC 13.3.0 build and all 3 CTest targets passed at commit `6523e7a`.
 
 The M3 and G1 percentages in the README indicate implementation breadth, not whether their milestone tests passed.
-Console outcomes marked maintainer-reported are based on the maintainer's report and have not been independently
-reproduced from committed logs.
+Console outcomes are summarized from logs provided by the maintainer; the raw logs and package files are not committed.
 
 ## Remaining work
 

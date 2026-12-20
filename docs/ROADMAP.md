@@ -83,7 +83,7 @@ The following was the earlier Phase 1 / Phase 2 status; see the current gate bel
 ## Current gate (updated 2026-12-20)
 
 - M0 toolchain, M1 hardware probe, M2 synthetic recompile on PS4: done.
-- M3 synthetic kernel-call test: PASS on PS4, maintainer-reported. Implementation remains limited to 22 Partial kernel imports and 0 XAM functions.
-- G1 first graphics experiment: PASS on PS4, maintainer-reported. CPU-drawn frames only; GPU rendering and Xenos translation remain unimplemented.
-- Next: expand file access and kernel-object imports, implement XAM basics, investigate PS4-native runtime services and GPU feasibility, then measure synthetic workloads. No performance claim until measured.
-- The raw M3/G1 console logs and detailed measurements were not supplied; see `docs/TEST_RESULTS_2026-12-21.md`.
+- M3 synthetic kernel-call test: PASS, 15/15 on PS4; 36 ns/call in a single-thread synthetic loop. Implementation remains limited to 22 Partial kernel imports and 0 XAM functions.
+- G1 first graphics experiment: PASS on PS4; 211 CPU-drawn frames at 59.9 FPS with 26 pad changes. GPU rendering and Xenos translation remain unimplemented.
+- Next: expand file access and kernel-object imports, implement XAM basics, investigate PS4-native runtime services and GPU feasibility. Treat the M3/G1 figures as measurements of their small tests only, not game performance.
+- Raw logs are not committed; the result summaries and limitations are in `docs/TEST_RESULTS_2026-12-21.md`.

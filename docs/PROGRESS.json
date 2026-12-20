@@ -22,7 +22,7 @@
     },
     "xbox_runtime_services_on_ps4": {
       "percent": 3,
-      "state": "registry_2657_entries_22_of_887_kernel_functions_partial_0_xam_host_tests_pass_ps4_synthetic_m3_test_maintainer_reported_pass"
+      "state": "registry_2657_entries_22_of_887_kernel_functions_partial_0_xam_host_tests_pass_ps4_synthetic_m3_15_of_15_pass_36_ns_per_call_reported"
     },
     "xenos_graphics_on_ps4": {
       "percent": 0,
@@ -62,7 +62,7 @@
     },
     "ps4_graphics_experiment_g1": {
       "percent": 5,
-      "state": "cpu_drawn_graphics_experiment_maintainer_reported_ps4_pass_no_xenos_gpu_path"
+      "state": "cpu_drawn_graphics_ps4_pass_211_frames_59_9_fps_26_pad_changes_no_xenos_gpu_path"
     }
   },
   "known_blocker": {
@@ -71,7 +71,7 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "Expand Xbox kernel/XAM coverage and runtime integration; investigate a documented PS4 GPU rendering path for Xenos feasibility. M3 and G1 prototype tests are maintainer-reported PASS, but raw console logs and detailed measurements are not in the repository. Maintainer prepares any real game input independently; decryption is not implemented or guided by this project.",
+  "next_gate": "Expand Xbox kernel/XAM coverage and runtime integration; investigate a documented PS4 GPU rendering path for Xenos feasibility. M3 and G1 console results have been summarized from maintainer-provided logs; raw logs are not committed. The M3 call-time and G1 frame-rate figures apply only to their synthetic/simple tests. Maintainer prepares any real game input independently; decryption is not implemented or guided by this project.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
@@ -124,6 +124,22 @@
     "fixed_map_512_mib_at_0x82000000": "ok_exact_address_verified_8mib_each_end",
     "mmap_reserve_prot_none_1_to_8_gib": "all_failed_via_c_library",
     "clock": "id_1_cpu_time_like_id_4_and_0_wall_time_use_id_4",
+    "m3_synthetic_guest_kernel_call_ns_single_thread": 36,
+    "m3_previous_reported_guest_kernel_call_ns": 394,
+    "m3_synthetic_checks_passed": 15,
+    "g1_frames_shown": 211,
+    "g1_average_fps_vsync_limited": 59.9,
+    "g1_frame_time_avg_ms": 16.68,
+    "g1_frame_time_min_ms": 15.95,
+    "g1_frame_time_max_ms": 17.05,
+    "g1_frames_over_20ms": 0,
+    "g1_measured_frames": 201,
+    "g1_pad_changes": 26,
+    "g1_cpu_fill_avg_ms": 2.69,
+    "g1_cpu_fill_max_ms": 3.58,
+    "ps4_pkgs_build_exit_code": 0,
+    "m3_pkg_hash_prefix": "87f59910",
+    "m3_previous_pkg_hash_prefix": "b91704d2",
     "fixed_map_32_mib_exact": [
       "0x10000000",
       "0x40000000",

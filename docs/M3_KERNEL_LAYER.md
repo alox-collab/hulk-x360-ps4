@@ -18,10 +18,16 @@ time (`KeQueryPerformanceFrequency`, `KeQuerySystemTime`, `KeDelayExecutionThrea
 `NtWaitForSingleObjectEx`, `NtClose`, `ExCreateThread`, `NtResumeThread`.
 Known gaps per function: see `signature`/`notes` in `installKernelHandlers()` (`kernel_impl.cpp`) or `Registry::csv()`.
 
-Validation: the host tests pass. The synthetic guest-to-kernel M3 test has also **PASS** status on PS4, reported by the
-maintainer on 2026-12-20. The console log and exact check count were not included with that report, so this is not
-independently reproduced from the repository. This pass confirms the synthetic test path, not complete Xbox kernel
-compatibility.
+Validation: the host tests pass. The maintainer-provided PS4 M3 log reports **15/15 checks PASS**. Its single-thread
+benchmark made 1,000,000 synthetic guest-to-kernel calls in 0.036 s: **36 ns/call**, compared with the earlier
+reported 394 ns/call (about 10.9x faster). This repeatedly calls one cheap function and is not representative of
+allocating, waiting, or other real kernel work. It indicates that this synthetic dispatch path is inexpensive; it
+does not establish that the wider kernel layer is complete or that real game workloads are not bottlenecked.
+
+The captured output still contains an outdated parenthetical saying the ordinal lookup is a linear scan. The current
+registry implementation uses direct ordinal indexing; the maintainer reports that the printed description was
+corrected separately. Raw console logs and PKGs are not committed. The rebuilt M3 PKG hash prefix was
+`87f59910…` (previous build: `b91704d2…`); both M3 and G1 package builds exited 0.
 
 Not yet: file access (`NtCreateFile`, `NtReadFile`, ...), `KeWaitForSingleObject` on kernel objects, kernel variables
 (`KeTimeStampBundle`, ...), process/module services, all XAM functions, alertable waits/APCs, TLS.
