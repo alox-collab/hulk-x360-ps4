@@ -8,12 +8,15 @@
 
 | Milestone | PS4 result | Measured result |
 |---|---|---|
+| M0 — OpenOrbis toolchain | **PASS** | Hello-world/dialog sample built, packaged, installed and ran on PS4 9.00 |
+| M1 — hardware probe | **PASS** | 1.6 GHz CPU; no AVX2/FMA; 6 threads; direct memory and fixed guest mappings verified |
+| M2 — synthetic recompile | **PASS, 12/12 checks** | XenonRecomp generated code ran synthetic guest memory, calls and big-endian operations |
 | M3 — synthetic kernel call | **PASS, 15/15 checks** | 1,000,000 calls in 0.036 s: **36 ns/call**; previous 394 ns/call, about **10.9× faster** |
-| G1 — CPU graphics and input | **PASS, 211 frames** | 59.9 FPS; average frame 16.68 ms, max 17.05 ms, zero frames over 20 ms; 26 pad changes; Cross stopped frame 210 |
+| G1 — CPU graphics and input | **PASS, 211 frames** | 59.9 FPS; average frame 16.68 ms, max 17.05 ms, zero frames over 20 ms; CPU fill 2.69 ms average / 3.58 ms max; 26 pad changes; Cross stopped frame 210 |
 
-The M3 value is a single-thread synthetic benchmark for one cheap kernel function, not a full kernel or game workload. G1 is CPU-drawn `sceVideoOut` presentation: it confirms controller input and vsync timing, not GPU/Xenos rendering.
+The M2/M3 values are synthetic test results, and M3 is a single-thread benchmark for one cheap kernel function. G1 is CPU-drawn `sceVideoOut` presentation: it confirms video output, controller input and vsync timing, but it is not GPU/Xenos rendering.
 
-Both PKGs were rebuilt successfully with exit code 0. The M3 PKG hash prefix changed from `b91704d2…` to `87f59910…`.
+Both M3 and G1 PKGs rebuilt successfully with exit code 0. The M3 PKG hash prefix changed from `b91704d2…` to `87f59910…`. Raw console logs and package files are not committed.
 
 ## Progress dashboard
 
@@ -27,8 +30,8 @@ Both PKGs were rebuilt successfully with exit code 0. The M3 PKG hash prefix cha
 | PS4 toolchain validation (M0) | 100% | Done 2026-12-20: OpenOrbis built, packaged, installed and run on PS4 9.00 (sample app only; [results](docs/TEST_RESULTS_2026-12-19.md)) |
 | PS4 hardware probe (M1) | 100% | Done 2026-12-20 (v0.4 on PS4 9.00): 1.6 GHz, no AVX2/FMA, 6 threads run in parallel, about 3.8 GiB direct memory allocated, fixed mappings work at `0x82000000` and six other 32-bit test addresses, clock id 4 (not 1) tracks real time. [Results](docs/TEST_RESULTS_2026-12-19.md) |
 | Synthetic recompile test on PS4 (M2) | 100% | Done 2026-12-20: PowerPC test code converted by XenonRecomp ran correctly on PS4 9.00 (12 of 12 checks). Synthetic code only. [Results](docs/TEST_RESULTS_2026-12-21.md) |
-| Xbox kernel compatibility layer (M3) | 3% | Implementation coverage: 22/887 kernel functions Partial, 0 XAM functions. PS4 synthetic test PASS, 15/15; guest-to-kernel call measured at 36 ns (single-thread synthetic loop, maintainer-provided log). [Details](docs/M3_KERNEL_LAYER.md) |
-| PS4 graphics experiment (G1) | 5% | PS4 PASS: 211 CPU-drawn frames at 59.9 FPS; 26 pad changes, Cross stopped the run. No GPU rendering or Xbox 360 Xenos path. [Details](docs/G1_GRAPHICS_EXPERIMENT.md) |
+| Xbox kernel compatibility layer (M3) | 3% | 22/887 kernel functions Partial, 0 XAM functions; host suite pass. PS4 synthetic test PASS, 15/15; guest-to-kernel call 36 ns/call on the synthetic single-thread path (394 ns before fast lookup). [Details](docs/M3_KERNEL_LAYER.md) |
+| PS4 graphics experiment (G1) | 5% | PS4 PASS: 211 CPU-drawn frames at 59.9 FPS; average frame 16.68 ms, max 17.05 ms, zero frames over 20 ms; 26 pad changes and Cross stopped frame 210. No GPU rendering or Xenos path. [Details](docs/G1_GRAPHICS_EXPERIMENT.md) |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
 | Xenos graphics on PS4 | 0% | Not implemented |
 | PS4 audio, input, storage, saves | 0% | Not implemented |
