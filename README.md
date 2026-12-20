@@ -4,6 +4,17 @@
 
 > **Current status (2026-12-20):** playable PS4 port remains 0%. No Hulk EBOOT/PKG or full-game boot/gameplay has been produced. M0-M2 are complete; the maintainer reports successful PS4 runs of the synthetic M3 kernel-call test and G1 graphics experiment. These validate prototype milestones only, not a Hulk build.
 
+## Latest PS4 proof
+
+| Milestone | PS4 result | Measured result |
+|---|---|---|
+| M3 — synthetic kernel call | **PASS, 15/15 checks** | 1,000,000 calls in 0.036 s: **36 ns/call**; previous 394 ns/call, about **10.9× faster** |
+| G1 — CPU graphics and input | **PASS, 211 frames** | 59.9 FPS; average frame 16.68 ms, max 17.05 ms, zero frames over 20 ms; 26 pad changes; Cross stopped frame 210 |
+
+The M3 value is a single-thread synthetic benchmark for one cheap kernel function, not a full kernel or game workload. G1 is CPU-drawn `sceVideoOut` presentation: it confirms controller input and vsync timing, not GPU/Xenos rendering.
+
+Both PKGs were rebuilt successfully with exit code 0. The M3 PKG hash prefix changed from `b91704d2…` to `87f59910…`.
+
 ## Progress dashboard
 
 | Workstream | Progress | State |
