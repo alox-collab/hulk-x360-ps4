@@ -12,7 +12,7 @@ CPU feature flags (Jaguar should report no AVX2/BMI), page size, large anonymous
 
 ## Build (MSYS2 CLANG64, OpenOrbis release installed)
 ```
-export OO_PS4_TOOLCHAIN=/d/job-stuff-fun/OpenOrbis/PS4Toolchain
+export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain   # your own install folder
 export PATH="$PATH:/c/Program Files/dotnet"
 export DOTNET_ROLL_FORWARD=Major
 bash tools/ps4-m1/make-probe-project.sh            # creates ~/m1/probe from the pristine dialogs sample

@@ -2,10 +2,17 @@
 # One step: build the M2 test PKG from a hulk-m2-test folder and save a copy next to your packages.
 # Usage: bash ~/m2-build.sh
 set -u
-export OO_PS4_TOOLCHAIN=/d/job-stuff-fun/OpenOrbis/PS4Toolchain
-export PATH="$PATH:/c/Program Files/dotnet"
+# Local settings live in ~/.hulk-env (not part of the repository). Example:
+#   OO_PS4_TOOLCHAIN=/d/path/to/OpenOrbis/PS4Toolchain
+#   HULK_WORK_DIR="/c/path/to/folder/with/the/unzipped/package"
+#   DOTNET_DIR="/c/Program Files/dotnet"
+[ -f "$HOME/.hulk-env" ] && . "$HOME/.hulk-env"
+: "${OO_PS4_TOOLCHAIN:?set OO_PS4_TOOLCHAIN in ~/.hulk-env}"
+: "${HULK_WORK_DIR:?set HULK_WORK_DIR in ~/.hulk-env}"
+export OO_PS4_TOOLCHAIN
+[ -n "${DOTNET_DIR:-}" ] && export PATH="$PATH:$DOTNET_DIR"
 export DOTNET_ROLL_FORWARD=Major
-D="/c/Users/meta-spiral/Desktop/New folder (2)/New folder"
+D="$HULK_WORK_DIR"
 mk=$(find "$D" -name make-m2-project.sh -path "*ps4-m2*" 2>/dev/null | head -1)
 [ -n "$mk" ] || { echo "FAIL: make-m2-project.sh not found under $D"; exit 2; }
 P=$(dirname "$(dirname "$(dirname "$mk")")")
