@@ -14,7 +14,7 @@
 | XenonRecomp hardening patches (bounds checks, tests) | 100% | Done; 7/7 tests pass on Windows (synthetic data) |
 | Read-only XEX metadata inspector (`XexReport`) | 100% | Done; real Hulk header passes both stages (metadata only) |
 | PS4 toolchain validation (M0) | 100% | Done 2026-12-20: OpenOrbis built, packaged, installed and run on PS4 9.00 (sample app only; [results](docs/TEST_RESULTS_2026-12-19.md)) |
-| PS4 hardware probe (M1) | 5% | `hulk_probe.c` written; Linux-tested only, not built for or run on PS4 |
+| PS4 hardware probe (M1) | 20% | [`hulk_probe_ps4`](docs/M1_HULK_PROBE_GUIDE.md) written (dialog and log output); host logic tested on Linux only, not yet built with OpenOrbis or run on the PS4 |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
 | Xbox runtime/kernel services on PS4 | 0% | Not implemented |
 | Xenos graphics on PS4 | 0% | Not implemented |
@@ -47,6 +47,7 @@ The deliverable is the complete game, not a hello-world EBOOT, launcher, menu-on
 | `src/`, `include/`, `tests/` | Windows-native inspector (read-only inventory); no game data is read or stored |
 | `tools/xenonrecomp-hardening/` | XenonRecomp patch sets (phases 1-3), scripts, `XexReport`, `ps4-probe/hulk_probe.c`, reports |
 | `tools/ps4-m0/` | Read-only host check for PS4 milestone M0 |
+| `tools/ps4-m1/` | `hulk_probe_ps4` (PS4 hardware probe) and a script that builds its project from a pristine OpenOrbis sample |
 | `docs/` | Status, roadmap, test results, audits, M0 guide, AI handoff |
 
 ## Test environment (maintainer)

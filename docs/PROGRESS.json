@@ -53,8 +53,8 @@
       "state": "build_package_install_run_verified_on_ps4_9_00_dialogs_sample"
     },
     "ps4_hardware_probe_m1": {
-      "percent": 5,
-      "state": "source_written_linux_tested_only_needs_openorbis_port"
+      "percent": 20,
+      "state": "ps4_port_written_host_logic_tested_openorbis_build_not_yet_run"
     }
   },
   "known_blocker": {
@@ -73,7 +73,9 @@
     "status_2026_12_19": "docs/PROJECT_STATUS_2026-12-19.md",
     "xenonrecomp_tools": "tools/xenonrecomp-hardening/",
     "m0_guide": "docs/M0_OPENORBIS_GUIDE.md",
-    "m0_env_check": "tools/ps4-m0/check-m0-env.sh"
+    "m0_env_check": "tools/ps4-m0/check-m0-env.sh",
+    "m1_guide": "docs/M1_HULK_PROBE_GUIDE.md",
+    "m1_probe_source": "tools/ps4-m1/hulk_probe_ps4/main.c"
   },
   "claims": {
     "hulk_eboot_exists": false,
