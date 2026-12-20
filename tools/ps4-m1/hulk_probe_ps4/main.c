@@ -1,14 +1,19 @@
 /*
- * hulk_probe_ps4: diagnostic program for milestone M1. NOT the game, NOT a port.
- * Measures on the real console: CPU features, page size, large anonymous mappings,
- * memory copy speed and a rough integer loop speed.
+ * hulk_probe_ps4 0.2: diagnostic program for milestone M1. NOT the game, NOT a port.
+ * Measures on the real console: CPU features, page size, anonymous mappings (C library mmap),
+ * kernel memory sizes, direct memory (allocate + map + touch, 256 MiB steps up to 3 GiB),
+ * the 0x82000000 address hint, memory copy speed, a rough integer loop speed,
+ * and thread scaling (1, 2, 4, 6 threads doing the same fixed work).
  * Output: (1) a log file, one line at a time, with "STEP n" markers written BEFORE each
  *         risky step so a crash shows where it happened;
- *         (2) message dialogs in pages, so the numbers can be read on the TV.
+ *         (2) message dialogs in pages. Results so far are shown BEFORE the thread test, so a
+ *         crash in the thread test still leaves the earlier numbers on screen.
  * Build: OpenOrbis toolchain (see docs/M1_HULK_PROBE_GUIDE.md).
- * Host test: compile with -DHULK_PROBE_HOST to run the same logic on a PC (no dialogs).
- * Threads are OFF by default (-DHULK_PROBE_THREADS=1 enables them; untested on the console).
+ * Host test: compile with -DHULK_PROBE_HOST to run the portable part on a PC (no dialogs,
+ *            no kernel calls; threads use POSIX threads).
  * Written for this project; no game data, no Xbox code. Uses the toolchain headers at build time.
+ * Kernel API use follows the toolchain's libkernel.h. Direct-memory constants (type 0 = WB_ONION,
+ * protection 3 = CPU read+write) are numeric and UNVERIFIED on the console until this runs.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,17 +28,22 @@
 #ifndef MAP_ANONYMOUS
 #define MAP_ANONYMOUS MAP_ANON
 #endif
-#ifndef HULK_PROBE_THREADS
-#define HULK_PROBE_THREADS 0
-#endif
-#if HULK_PROBE_THREADS
-#include <pthread.h>
-#endif
 
 #ifndef HULK_PROBE_HOST
 #include <orbis/CommonDialog.h>
 #include <orbis/MsgDialog.h>
 #include <orbis/Sysmodule.h>
+#include <orbis/libkernel.h>
+#else
+#include <pthread.h>
+typedef pthread_t OrbisPthread;
+static int scePthreadCreate(OrbisPthread* t, const void* a, void* (*f)(void*), void* arg, const char* name)
+{
+    (void)a; (void)name;
+    int r = pthread_create(t, NULL, f, arg);
+    if (r == 0) pthread_detach(*t);
+    return r;
+}
 #endif
 
 #ifdef HULK_PROBE_HOST
@@ -43,8 +53,9 @@
 #endif
 
 static FILE* g_log;
-static char g_sum[4096];
+static char g_sum[8192];
 static size_t g_sumLen;
+static size_t g_shown;     /* how much of g_sum has been shown in dialogs already */
 
 static void say(const char* fmt, ...)
 {
@@ -89,40 +100,93 @@ static void cpu_features(void)
     else say("avx2/bmi: leaf 7 absent\n");
 }
 
-#if HULK_PROBE_THREADS
-static volatile long g_counter;
-static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
-static void* worker(void* arg)
+#ifndef HULK_PROBE_HOST
+static void kernel_info(void)
 {
-    (void)arg;
-    for (int i = 0; i < 200000; i++) { pthread_mutex_lock(&g_mu); g_counter++; pthread_mutex_unlock(&g_mu); }
-    return NULL;
+    say("direct mem total: %zu MiB\n", (size_t)(sceKernelGetDirectMemorySize() >> 20));
+    say("cpu freq raw: %ld\n", (long)sceKernelGetCpuFrequency());
+    say("cpumode: %d\n", (int)sceKernelGetCpumode());
+    /* The header declares this with a by-value parameter; the real function takes an output
+       pointer, so the pointer is passed as an integer. Result is UNVERIFIED. */
+    size_t flex = 0;
+    int rc = sceKernelAvailableFlexibleMemorySize((size_t)(uintptr_t)&flex);
+    say("flex avail rc=0x%08x %zu MiB\n", (unsigned)rc, flex >> 20);
+}
+
+static void direct_memory_probe(void)
+{
+    const size_t chunk = 256u << 20;
+    const size_t cap = 3072u << 20;
+    off_t total = (off_t)sceKernelGetDirectMemorySize();
+    size_t got = 0;
+    for (int i = 0; got < cap; i++)
+    {
+        say("try direct +%zu MiB\n", chunk >> 20);
+        off_t phys = 0;
+        int rc = sceKernelAllocateDirectMemory(0, total, chunk, 0x10000, 0, &phys);
+        if (rc < 0) { say("alloc FAILED rc=0x%08x\n", (unsigned)rc); break; }
+        void* addr = NULL;
+        rc = sceKernelMapDirectMemory(&addr, chunk, 3, 0, phys, 0x10000);
+        if (rc < 0) { say("map FAILED rc=0x%08x\n", (unsigned)rc); sceKernelReleaseDirectMemory(phys, chunk); break; }
+        /* write and read back a pattern across the first 8 MiB of the chunk */
+        int bad = 0;
+        for (size_t o = 0; o < (8u << 20); o += 65536) ((volatile unsigned char*)addr)[o] = (unsigned char)(i + 1);
+        for (size_t o = 0; o < (8u << 20); o += 65536) if (((volatile unsigned char*)addr)[o] != (unsigned char)(i + 1)) bad++;
+        got += chunk;
+        say("direct total %zu MiB ok, bad=%d, at %p\n", got >> 20, bad, addr);
+    }
+    say("direct result: %zu MiB usable\n", got >> 20);
 }
 #endif
 
+/* thread scaling: each thread does the same fixed register-only integer work */
+static volatile int g_done;
+static uint64_t g_res[8];
+static void* tworker(void* p)
+{
+    int id = (int)(intptr_t)p;
+    uint64_t x = (uint64_t)id + 1;
+    for (uint64_t i = 0; i < 30000000ull; i++)
+    {
+        x = x * 6364136223846793005ull + 1442695040888963407ull;
+        __asm__ volatile("" : "+r"(x));   /* keep the compiler from folding the loop away */
+    }
+    g_res[id & 7] = x;
+    __atomic_fetch_add(&g_done, 1, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+static double run_threads(int n, int* created)
+{
+    OrbisPthread th;
+    int c = 0;
+    g_done = 0;
+    double t0 = now_s();
+    for (int i = 0; i < n; i++)
+        if (scePthreadCreate(&th, NULL, tworker, (void*)(intptr_t)i, "probe") == 0) c++;
+    while (__atomic_load_n(&g_done, __ATOMIC_SEQ_CST) < c && now_s() - t0 < 30.0) { }
+    *created = c;
+    return now_s() - t0;
+}
+
+static void show_pages(void);
+
 static void run_probe(void)
 {
-    say("hulk_probe_ps4 0.1\n");
+    say("hulk_probe_ps4 0.2\n");
     say("log: %s\n", g_log ? "ok" : "NOT OPENED");
     say("ptr %zu bytes, page %ld\n", sizeof(void*), (long)sysconf(_SC_PAGESIZE));
     say("STEP 1 cpu\n");
     cpu_features();
 
-#if HULK_PROBE_THREADS
-    say("STEP 2 threads\n");
-    {
-        enum { N = 4 }; pthread_t th[N]; int created = 0; g_counter = 0;
-        for (int i = 0; i < N; i++) if (pthread_create(&th[i], NULL, worker, NULL) == 0) created++;
-        for (int i = 0; i < created; i++) pthread_join(th[i], NULL);
-        say("threads %d of %d, count %ld\n", created, (int)N, (long)g_counter);
-    }
-#else
-    say("STEP 2 threads: skipped (off)\n");
+#ifndef HULK_PROBE_HOST
+    say("STEP 2 kernel info\n");
+    kernel_info();
 #endif
 
     say("STEP 3 mmap sizes\n");
     {
-        static const size_t mib[] = { 64, 128, 256, 512, 1024, 1536, 2048 };
+        static const size_t mib[] = { 64, 128, 256, 512 };
         for (size_t i = 0; i < sizeof mib / sizeof mib[0]; i++)
         {
             say("try mmap %zu MiB\n", mib[i]);
@@ -136,7 +200,12 @@ static void run_probe(void)
         }
     }
 
-    say("STEP 4 address hint\n");
+#ifndef HULK_PROBE_HOST
+    say("STEP 4 direct memory\n");
+    direct_memory_probe();
+#endif
+
+    say("STEP 5 address hint\n");
     {
         void* want = (void*)(uintptr_t)0x82000000u;
         void* p = mmap(want, 16u << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -144,7 +213,7 @@ static void run_probe(void)
         else { say("hint 0x82000000: %s\n", p == want ? "exact" : "other address"); munmap(p, 16u << 20); }
     }
 
-    say("STEP 5 memcpy\n");
+    say("STEP 6 memcpy\n");
     {
         size_t sz = 32u << 20; char* a = malloc(sz); char* b = malloc(sz);
         if (a && b)
@@ -159,19 +228,33 @@ static void run_probe(void)
         free(a); free(b);
     }
 
-    say("STEP 6 int loop\n");
+    /* show what we have before the thread test, in case that test crashes */
+    say("-- part 1 done --\n");
+    show_pages();
+
+    say("STEP 7 threads (same work per thread)\n");
     {
-        volatile uint64_t x = 1; double t0 = now_s();
-        for (uint64_t i = 0; i < 100000000ull; i++) x = x * 6364136223846793005ull + 1442695040888963407ull;
-        double dt = now_s() - t0;
-        say("int loop %.0f M/s\n", dt > 0 ? 100.0 / dt : 0.0);
+        static const int counts[] = { 1, 2, 4, 6 };
+        for (size_t i = 0; i < sizeof counts / sizeof counts[0]; i++)
+        {
+            say("try %d threads\n", counts[i]);
+            int created = 0;
+            double dt = run_threads(counts[i], &created);
+            say("threads %d: created %d, %.2f s\n", counts[i], created, dt);
+        }
     }
     say("DONE\n");
 }
 
 #ifdef HULK_PROBE_HOST
-static void show_pages(void) { printf("---- (dialogs skipped on host) ----\n"); }
+static void show_pages(void)
+{
+    printf("---- (dialogs skipped on host; %zu chars not yet shown) ----\n", g_sumLen - g_shown);
+    g_shown = g_sumLen;
+}
 #else
+static int g_pageNo = 1;
+
 static void show_ok(const char* text)
 {
     OrbisMsgDialogParam param;
@@ -196,29 +279,29 @@ static void show_ok(const char* text)
     sceMsgDialogTerminate();
 }
 
+/* shows g_sum[g_shown..g_sumLen) in pages of at most ~500 characters, split at line breaks */
 static void show_pages(void)
 {
-    /* split the summary at line breaks into pages of at most ~500 characters */
     char page[640];
-    size_t pos = 0;
-    int pageNo = 1;
-    while (pos < g_sumLen)
+    size_t pos = g_shown;
+    size_t end = g_sumLen;
+    while (pos < end)
     {
-        size_t n = 0;
-        int hdr = snprintf(page, sizeof page, "[page %d]\n", pageNo);
-        n = (size_t)hdr;
-        while (pos < g_sumLen)
+        int hdr = snprintf(page, sizeof page, "[page %d]\n", g_pageNo);
+        size_t n = (size_t)hdr;
+        while (pos < end)
         {
-            const char* nl = memchr(g_sum + pos, '\n', g_sumLen - pos);
-            size_t len = nl ? (size_t)(nl - (g_sum + pos)) + 1 : g_sumLen - pos;
+            const char* nl = memchr(g_sum + pos, '\n', end - pos);
+            size_t len = nl ? (size_t)(nl - (g_sum + pos)) + 1 : end - pos;
             if (n + len >= 500 && n > (size_t)hdr) break;
             if (n + len >= sizeof page - 1) len = sizeof page - 1 - n;
             memcpy(page + n, g_sum + pos, len); n += len; pos += len;
         }
         page[n] = 0;
         show_ok(page);
-        pageNo++;
+        g_pageNo++;
     }
+    g_shown = end;
 }
 #endif
 

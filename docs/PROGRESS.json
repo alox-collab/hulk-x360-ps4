@@ -54,7 +54,7 @@
     },
     "ps4_hardware_probe_m1": {
       "percent": 60,
-      "state": "first_run_on_ps4_9_00_done_direct_memory_and_threads_not_yet_measured"
+      "state": "v0_1_run_on_ps4_v0_2_direct_memory_and_threads_written_not_yet_run"
     }
   },
   "known_blocker": {

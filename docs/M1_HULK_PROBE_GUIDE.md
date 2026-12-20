@@ -29,3 +29,15 @@ The screen stays black or on the console's display prompt while the tests run (e
 
 ## Not claimed
 Numbers from this probe describe the PS4 test environment only. They are not a Hulk result.
+
+## Version 0.2 (M1b, 2026-12-20): direct memory and thread scaling
+Status: **written, NOT yet built with OpenOrbis or run on the PS4.** Checked so far: portable part compiled and run on Linux (2-core sandbox, no warnings), console branch syntax-checked against stand-in headers that copy the declarations from the maintainer's `libkernel.h`.
+
+New in 0.2:
+- Kernel info: total direct memory, raw CPU frequency value, CPU mode, flexible memory available (this call's header declaration differs from the real function, so its result is UNVERIFIED).
+- Direct memory: allocate, map, write and read back a pattern, in 256 MiB steps up to 3 GiB; stops at the first failure and prints the return code in hex. Memory type 0 and protection 3 are numeric guesses until the first run.
+- Thread scaling: 1, 2, 4 and 6 threads each do the same fixed integer work; wall time shows how many cores really run in parallel. Started with `scePthreadCreate`, no join (not found in the header listing); completion is counted atomically.
+- Results so far are shown in dialogs BEFORE the thread test, so a crash in the thread test keeps the first numbers. The log file gets a `STEP n` line before each step.
+
+Run: `bash tools/ps4-m1/make-probe-project.sh ~/m1/probe2` (a new target folder; the script refuses an existing one), then the same `make` line as above.
+Risks: a failed direct-memory call returns a code and the probe stops that step; a crash would end the app (not the console) and the log shows the last step.
