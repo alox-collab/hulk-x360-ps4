@@ -1,0 +1,11 @@
+[main]
+file_path = "synthetic.elf"
+out_directory_path = "generated"
+
+[[main.functions]]
+address = 0x82010000
+size = 0x60
+
+[[main.functions]]
+address = 0x82010060
+size = 0x20
