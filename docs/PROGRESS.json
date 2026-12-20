@@ -53,8 +53,8 @@
       "state": "build_package_install_run_verified_on_ps4_9_00_dialogs_sample"
     },
     "ps4_hardware_probe_m1": {
-      "percent": 5,
-      "state": "source_written_linux_tested_only_needs_openorbis_port"
+      "percent": 100,
+      "state": "done_v0_4_run_on_ps4_9_00_all_probe_questions_answered"
     }
   },
   "known_blocker": {
@@ -63,7 +63,7 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "M1: port hulk_probe to the OpenOrbis API (log file plus on-screen dialog), build, run on PS4 9.00, read the numbers. Maintainer decision on decryption policy still open.",
+  "next_gate": "M2: synthetic PowerPC program through XenonRecomp, run on PS4 and compare with host. Maintainer decision on decryption policy still open.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
@@ -73,7 +73,9 @@
     "status_2026_12_19": "docs/PROJECT_STATUS_2026-12-19.md",
     "xenonrecomp_tools": "tools/xenonrecomp-hardening/",
     "m0_guide": "docs/M0_OPENORBIS_GUIDE.md",
-    "m0_env_check": "tools/ps4-m0/check-m0-env.sh"
+    "m0_env_check": "tools/ps4-m0/check-m0-env.sh",
+    "m1_guide": "docs/M1_HULK_PROBE_GUIDE.md",
+    "m1_probe_source": "tools/ps4-m1/hulk_probe_ps4/main.c"
   },
   "claims": {
     "hulk_eboot_exists": false,
@@ -83,8 +85,33 @@
     "xenonrecomp_patches_windows_tests_pass": true,
     "real_hulk_xex_loaded_or_decrypted": false,
     "ps4_hello_world_built": true,
-    "hulk_probe_run_on_ps4": false,
+    "hulk_probe_run_on_ps4": true,
     "patch_0005_windows_tests_pass": true,
     "ps4_homebrew_sample_ran_on_console": true
+  },
+  "measured_on_ps4": {
+    "cpu": "AuthenticAMD, no AVX2/FMA/BMI2",
+    "page_size": 16384,
+    "mmap_ok_mib": 256,
+    "mmap_failed_from_mib": 512,
+    "mmap_hint_0x82000000": "exact",
+    "note": "mmap limit is the C library path (flexible memory); direct memory at least 3 GiB usable",
+    "direct_memory_total_mib": 4608,
+    "direct_memory_allocated_ok_mib": 3072,
+    "flexible_memory_available_mib": 440,
+    "cpu_freq_raw": 1600000000,
+    "thread_scaling": "6_threads_parallel_verified_7_plus_not_tested",
+    "fixed_map_512_mib_at_0x82000000": "ok_exact_address_verified_8mib_each_end",
+    "mmap_reserve_prot_none_1_to_8_gib": "all_failed_via_c_library",
+    "clock": "id_1_cpu_time_like_id_4_and_0_wall_time_use_id_4",
+    "fixed_map_32_mib_exact": [
+      "0x10000000",
+      "0x40000000",
+      "0x70000000",
+      "0x90000000",
+      "0xa0000000",
+      "0xc0000000",
+      "0xe0000000"
+    ]
   }
 }
