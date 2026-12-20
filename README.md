@@ -2,7 +2,7 @@
 
 **Goal:** full-game port of the Xbox 360 version to PS4 homebrew, culminating in a purpose-built EBOOT/PKG and verified gameplay.
 
-> **Truth today:** playable PS4 port is 0% (last updated 2026-12-20). No Hulk EBOOT, PKG, console boot, or gameplay has been produced. Research and documentation are real progress, but are not a working port.
+> **Current status (2026-12-20):** playable PS4 port remains 0%. No Hulk EBOOT/PKG or full-game boot/gameplay has been produced. M0-M2 are complete; the maintainer reports successful PS4 runs of the synthetic M3 kernel-call test and G1 graphics experiment. These validate prototype milestones only, not a Hulk build.
 
 ## Progress dashboard
 
@@ -16,8 +16,8 @@
 | PS4 toolchain validation (M0) | 100% | Done 2026-12-20: OpenOrbis built, packaged, installed and run on PS4 9.00 (sample app only; [results](docs/TEST_RESULTS_2026-12-19.md)) |
 | PS4 hardware probe (M1) | 100% | Done 2026-12-20 (v0.4 on PS4 9.00): 1.6 GHz, no AVX2/FMA, 6 threads run in parallel, about 3.8 GiB direct memory allocated, fixed mappings work at `0x82000000` and six other 32-bit test addresses, clock id 4 (not 1) tracks real time. [Results](docs/TEST_RESULTS_2026-12-19.md) |
 | Synthetic recompile test on PS4 (M2) | 100% | Done 2026-12-20: PowerPC test code converted by XenonRecomp ran correctly on PS4 9.00 (12 of 12 checks). Synthetic code only. [Results](docs/TEST_RESULTS_2026-12-21.md) |
-| Xbox kernel compatibility layer (M3) | 3% | Registry of all 2657 known kernel/XAM entries; 22 of 887 kernel functions have Partial real behaviour, 0 of the XAM functions. Host tests pass; PS4 run of the M3 test is not reported yet. [Details](docs/M3_KERNEL_LAYER.md) |
-| PS4 graphics experiment (G1) | 5% | Source written (CPU-drawn frames, flip, pad, frame-time measurement); not yet built or run. Not the Xbox 360 GPU path. [Details](docs/G1_GRAPHICS_EXPERIMENT.md) |
+| Xbox kernel compatibility layer (M3) | 3% | Implementation coverage: registry has 2657 known kernel/XAM entries; 22 of 887 kernel functions have Partial real behaviour, 0 XAM functions. Host tests pass; maintainer reports synthetic M3 test PASS on PS4 (console log/check count not committed). [Details](docs/M3_KERNEL_LAYER.md) |
+| PS4 graphics experiment (G1) | 5% | Maintainer reports the first CPU-drawn graphics experiment PASS on PS4. This validates basic video-out experiment only; it is not GPU rendering or the Xbox 360 Xenos path. [Details](docs/G1_GRAPHICS_EXPERIMENT.md) |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
 | Xenos graphics on PS4 | 0% | Not implemented |
 | PS4 audio, input, storage, saves | 0% | Not implemented |
@@ -35,12 +35,21 @@ The deliverable is the complete game, not a hello-world EBOOT, launcher, menu-on
 - Audio, controller, filesystem, saves, timing, threading.
 - Boot and documented tests across the full game.
 
-## New since 2026-12-18 (see [test results](docs/TEST_RESULTS_2026-12-19.md))
+Percentages describe implementation breadth, not test completion. A milestone can pass while the larger workstream remains at low implementation coverage.
+
+## Latest verified and reported progress
+
+- M0 (OpenOrbis sample), M1 (hardware probe), and M2 (synthetic recompile): PASS on PS4 9.00 as recorded in the test results.
+- M3 synthetic kernel-call test: PASS on PS4, reported by the maintainer on 2026-12-20. Exact console output/check count was not provided in the repository; the host suite is independently reproducible.
+- G1 first graphics experiment: PASS on PS4, reported by the maintainer on 2026-12-20. It is CPU-drawn presentation/input/timing work, not GPU rendering.
+- Local host build and test at commit `6523e7a`: CMake 3.28.3 + GCC 13.3.0; all 3 CTest targets pass.
+
+## Research and implementation history (see [test results](docs/TEST_RESULTS_2026-12-21.md))
 
 - A second route was evaluated beside ReXGlue: upstream **XenonRecomp** (MIT). Hardening patches for it live in [`tools/xenonrecomp-hardening/`](tools/xenonrecomp-hardening/README.md). They were applied and tested on the maintainer's Windows 10 / MSYS2 CLANG64 machine: **7/7 tests pass**, using synthetic data only.
 - `XexReport` reads XEX metadata only. On the real retail `default.xex` it reports title `534507F1`, entry `0x824C6710`, base `0x82000000`, normal encryption, basic compression, 637 import records (`xam.xex` 294, `xboxkrnl.exe` 343). Both structural stages PASS. This found and fixed one over-strict check (patch 0005).
 - **Decryption policy:** this project implements no decryption and does not run the real game code through any loader. The real payload is encrypted, so the code inside is still unseen. A maintainer decision is open: see [status](docs/PROJECT_STATUS_2026-12-19.md).
-- Still true: no Hulk EBOOT, no Hulk PKG. M0 is done (an OpenOrbis sample app ran on the PS4). M1 (PS4 hardware probe) is done. M2 is done (synthetic recompiled code ran on the PS4). Current work: **M3** (kernel layer tranche 1, synthetic kernel-call test on the PS4) and **G1** (first graphics experiment). A real Hulk run still needs the maintainer's own prepared game input, the remaining ~600 imports, and a Xenos graphics path whose feasibility is UNKNOWN.
+- Remaining work: more kernel/XAM compatibility, PS4-native runtime services, a Xenos graphics path, audio/input/storage/saves, full title integration, and full-game testing. Xenos graphics feasibility remains UNKNOWN.
 
 ## Repository layout
 
@@ -64,17 +73,21 @@ Windows 10 22H2, MSYS2 CLANG64 (CMake, Ninja, Clang). Target console: PS4 CUH-11
 4. Vulkan source exists, but this does not prove compatibility with the PS4 Vulkan loader, presentation, shaders, synchronization, or memory requirements.
 5. The previous MSYS2 CLANG64 build configured but failed in FFmpeg with missing crtversion.h. The likely cause is MSVC CRT configuration being compiled with a MinGW-targeting Clang. No fix is verified.
 
-## Continuation documents
+## Status and continuation documents
 
-- [Current status (2026-12-19)](docs/PROJECT_STATUS_2026-12-19.md)
-- [Test results (2026-12-19)](docs/TEST_RESULTS_2026-12-19.md)
+- [Current project status](docs/project-status.md)
+- [Test results (2026-12-20 / 2026-12-21)](docs/TEST_RESULTS_2026-12-21.md)
+- [M3 kernel layer](docs/M3_KERNEL_LAYER.md)
+- [G1 graphics experiment](docs/G1_GRAPHICS_EXPERIMENT.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Earlier status (2026-12-19)](docs/PROJECT_STATUS_2026-12-19.md)
+- [Earlier test results (2026-12-19)](docs/TEST_RESULTS_2026-12-19.md)
 - [M0 guide: OpenOrbis hello_world](docs/M0_OPENORBIS_GUIDE.md)
 - [XenonRecomp hardening tools](tools/xenonrecomp-hardening/README.md)
 - [PS4 toolchain and milestones M0-M3](tools/xenonrecomp-hardening/phase2/docs/PS4_TOOLCHAIN_AND_MILESTONES.md)
 - [Status 2026-12-18 (earlier)](docs/PROJECT_STATUS_2026-12-18.md)
 - [ReXGlue PS4 source audit](docs/REXGLUE_PS4_PLATFORM_AUDIT.md)
 - [Feasibility notes](docs/REXGLUE_PS4_FEASIBILITY.md)
-- [Roadmap](docs/ROADMAP.md)
 - [AI handoff and Claude prompt](docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md)
 - [Build and test notes](docs/BUILD_AND_TEST.md)
 

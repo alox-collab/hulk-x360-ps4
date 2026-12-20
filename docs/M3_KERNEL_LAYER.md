@@ -11,13 +11,19 @@ ordinals are Xbox 360 ABI facts). 922 kernel + 1735 XAM table entries. The impor
 ordinal list is dumped from the header (metadata only).
 Lookup is O(1) by ordinal and name: ordinal entries use direct indexed lookup, while name lookup uses a hash map.
 
-Tranche 1 (22 functions, all **Partial**, 89 host checks PASS under ASan/UBSan; thread test also clean under TSan; Linux sandbox only):
+Tranche 1 (22 functions, all **Partial**; 89 host checks PASS under ASan/UBSan; thread test also clean under TSan):
 time (`KeQueryPerformanceFrequency`, `KeQuerySystemTime`, `KeDelayExecutionThread`), virtual memory
 (`NtAllocateVirtualMemory`, `NtFreeVirtualMemory`), physical memory (`MmAllocatePhysicalMemoryEx`, `MmFreePhysicalMemory`,
 `MmGetPhysicalAddress`), critical sections (5), events (`NtCreateEvent`, `NtSetEvent`, `NtClearEvent`), semaphores (2),
 `NtWaitForSingleObjectEx`, `NtClose`, `ExCreateThread`, `NtResumeThread`.
 Known gaps per function: see `signature`/`notes` in `installKernelHandlers()` (`kernel_impl.cpp`) or `Registry::csv()`.
 
+Validation: the host tests pass. The synthetic guest-to-kernel M3 test has also **PASS** status on PS4, reported by the
+maintainer on 2026-12-20. The console log and exact check count were not included with that report, so this is not
+independently reproduced from the repository. This pass confirms the synthetic test path, not complete Xbox kernel
+compatibility.
+
 Not yet: file access (`NtCreateFile`, `NtReadFile`, ...), `KeWaitForSingleObject` on kernel objects, kernel variables
 (`KeTimeStampBundle`, ...), process/module services, all XAM functions, alertable waits/APCs, TLS.
-Not yet connected to recompiled code (needs the PPCContext adapter, next step) and not yet run on the PS4.
+Still limited: the tranche covers only 22 kernel functions, 0 XAM functions, and is not full-title compatible. Additional
+imports, Xbox kernel objects, files, XAM, and runtime integration remain outstanding.

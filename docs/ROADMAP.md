@@ -75,16 +75,15 @@ A checkbox is complete only when code and reproducible evidence exist.
 - [ ] Profile frame pacing, memory, loading and stability.
 - [ ] Publish only with full-game results and known limitations.
 
-## Current gate (updated 2026-12-19)
+## Historical gate (superseded 2026-12-20)
 
-M0 (OpenOrbis `hello_world` on the PS4) then M1 (`hulk_probe`). Earlier text follows.
-
-Phase 1 / Phase 2 preparation. Source audit and handoff documentation are complete. No PS4 sample build is recorded, no PS4 runtime port has started, and playable Hulk port progress remains 0%.
+The following was the earlier Phase 1 / Phase 2 status; see the current gate below for completed PS4 milestones.
 
 
-## Current gate (updated 2026-12-21)
+## Current gate (updated 2026-12-20)
 
 - M0 toolchain, M1 hardware probe, M2 synthetic recompile on PS4: done.
-- M3 in progress: kernel layer tranche 1 (22 Partial imports, host tests pass), synthetic kernel-call test built on the maintainer PC, PS4 result pending.
-- G1 in progress: first graphics experiment (CPU-drawn frames, flip, pad, frame times). Written, not run.
-- Next: file access and kernel objects imports, XAM basics, PS4 threads via the system thread API, performance measurements on synthetic workloads. No performance claim until measured.
+- M3 synthetic kernel-call test: PASS on PS4, maintainer-reported. Implementation remains limited to 22 Partial kernel imports and 0 XAM functions.
+- G1 first graphics experiment: PASS on PS4, maintainer-reported. CPU-drawn frames only; GPU rendering and Xenos translation remain unimplemented.
+- Next: expand file access and kernel-object imports, implement XAM basics, investigate PS4-native runtime services and GPU feasibility, then measure synthetic workloads. No performance claim until measured.
+- The raw M3/G1 console logs and detailed measurements were not supplied; see `docs/TEST_RESULTS_2026-12-21.md`.
