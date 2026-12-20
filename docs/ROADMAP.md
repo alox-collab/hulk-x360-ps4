@@ -28,7 +28,7 @@ A checkbox is complete only when code and reproducible evidence exist.
 ## Phase 2 — PS4 toolchain validation
 - [x] Toolchain chosen: OpenOrbis (public, no Sony SDK); guide in `docs/M0_OPENORBIS_GUIDE.md`.
 - [ ] Verify current maintained PS4 homebrew toolchain, host support, target triple, compiler, linker, headers/stubs and packager.
-- [ ] Build its smallest documented sample.
+- [x] Build its smallest documented sample (hello_world and dialogs built, packaged, installed; dialogs ran on PS4 9.00).
 - [ ] Record artifact type and exact logs.
 - [ ] State clearly that a sample proves toolchain only, not Hulk compatibility.
 

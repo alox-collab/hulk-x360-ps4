@@ -42,3 +42,24 @@ maintainer decision. No code from the game has been read.
 - `ps4-probe/hulk_probe.c` was compiled and run on Linux only.
 - No ASan/UBSan run; no direct unit tests for `Recompiler::Analyse()`.
 - The NORMAL-compression block bounds are code-reviewed, not fixture-tested.
+
+## M0: OpenOrbis toolchain, build and run on a real PS4 (2026-12-20)
+
+Host: Windows 10, MSYS2 CLANG64, clang/lld 23.1.5, OpenOrbis release `toolchain-llvm-18.tar.gz` (v0.5.4; SHA-256 checked against the release page).
+Target: PS4 CUH-11xx, firmware 9.00, GoldHEN.
+
+| Step | Result | Evidence |
+|---|---|---|
+| Compile and link `hello_world` with clang 23 | PASS | `make` exit 0, `eboot.bin` 1,211,200 bytes |
+| Package `hello_world` (`PkgTool` via .NET 6 with `DOTNET_ROLL_FORWARD=Major`) | PASS | 6,619,136-byte PKG |
+| Install `hello_world` on the PS4 | PASS | Home-menu tile and "Ready to use" notice (photo) |
+| Run `hello_world` | UNKNOWN | Only the console's first-launch "Adjust display area" screen was seen. The sample may log only to a debug channel |
+| Build, install and run `dialogs` sample | PASS (maintainer report) | The app started and showed its own on-screen dialog(s); the maintainer answered Yes and the app then showed a second message and a black screen; quit with the PS button. Dialog wording is not recorded (no photo of the dialog) |
+
+Build notes:
+- A source checkout of OpenOrbis is not enough: the release package supplies `lib/` (crt1.o, libc, libc++) and `include/c++/v1`.
+- The sample Makefile knows only Linux and macOS. On MSYS2 pass `CC=clang CCX=clang++ LD=ld.lld CDIR=windows`.
+- Copy `samples/_common` next to the sample (the sample includes `../../_common/log.h`).
+- `PkgTool.Core` asks for .NET Core 3.0. `DOTNET_ROLL_FORWARD=Major` let it run on an installed .NET 6.
+
+This proves the PS4 homebrew toolchain works on this PC and console. It says nothing about Hulk.

@@ -49,12 +49,12 @@
       "state": "real_hulk_header_passes_metadata_only"
     },
     "ps4_toolchain_validation_m0": {
-      "percent": 10,
-      "state": "env_check_script_written_sandbox_only_toolchain_not_installed"
+      "percent": 100,
+      "state": "build_package_install_run_verified_on_ps4_9_00_dialogs_sample"
     },
     "ps4_hardware_probe_m1": {
       "percent": 5,
-      "state": "source_written_linux_tested_only"
+      "state": "source_written_linux_tested_only_needs_openorbis_port"
     }
   },
   "known_blocker": {
@@ -63,7 +63,7 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "M0: install OpenOrbis on Windows (run tools/ps4-m0/check-m0-env.sh first), build hello_world, run it on PS4 9.00 with GoldHEN; then M1 hulk_probe. Maintainer decision on decryption policy still open.",
+  "next_gate": "M1: port hulk_probe to the OpenOrbis API (log file plus on-screen dialog), build, run on PS4 9.00, read the numbers. Maintainer decision on decryption policy still open.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
@@ -82,8 +82,9 @@
     "full_gameplay_test_passed": false,
     "xenonrecomp_patches_windows_tests_pass": true,
     "real_hulk_xex_loaded_or_decrypted": false,
-    "ps4_hello_world_built": false,
+    "ps4_hello_world_built": true,
     "hulk_probe_run_on_ps4": false,
-    "patch_0005_windows_tests_pass": true
+    "patch_0005_windows_tests_pass": true,
+    "ps4_homebrew_sample_ran_on_console": true
   }
 }
