@@ -15,8 +15,10 @@
 | Read-only XEX metadata inspector (`XexReport`) | 100% | Done; real Hulk header passes both stages (metadata only) |
 | PS4 toolchain validation (M0) | 100% | Done 2026-12-20: OpenOrbis built, packaged, installed and run on PS4 9.00 (sample app only; [results](docs/TEST_RESULTS_2026-12-19.md)) |
 | PS4 hardware probe (M1) | 100% | Done 2026-12-20 (v0.4 on PS4 9.00): 1.6 GHz, no AVX2/FMA, 6 threads run in parallel, about 3.8 GiB direct memory allocated, fixed mappings work at `0x82000000` and six other 32-bit test addresses, clock id 4 (not 1) tracks real time. [Results](docs/TEST_RESULTS_2026-12-19.md) |
+| Synthetic recompile test on PS4 (M2) | 100% | Done 2026-12-20: PowerPC test code converted by XenonRecomp ran correctly on PS4 9.00 (12 of 12 checks). Synthetic code only. [Results](docs/TEST_RESULTS_2026-12-21.md) |
+| Xbox kernel compatibility layer (M3) | 3% | Registry of all 2657 known kernel/XAM entries; 22 of 887 kernel functions have Partial real behaviour, 0 of the XAM functions. Host tests pass; PS4 run of the M3 test is not reported yet. [Details](docs/M3_KERNEL_LAYER.md) |
+| PS4 graphics experiment (G1) | 5% | Source written (CPU-drawn frames, flip, pad, frame-time measurement); not yet built or run. Not the Xbox 360 GPU path. [Details](docs/G1_GRAPHICS_EXPERIMENT.md) |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
-| Xbox runtime/kernel services on PS4 | 0% | Not implemented |
 | Xenos graphics on PS4 | 0% | Not implemented |
 | PS4 audio, input, storage, saves | 0% | Not implemented |
 | Hulk code generation and PS4 integration | 0% | Not demonstrated |
@@ -38,7 +40,7 @@ The deliverable is the complete game, not a hello-world EBOOT, launcher, menu-on
 - A second route was evaluated beside ReXGlue: upstream **XenonRecomp** (MIT). Hardening patches for it live in [`tools/xenonrecomp-hardening/`](tools/xenonrecomp-hardening/README.md). They were applied and tested on the maintainer's Windows 10 / MSYS2 CLANG64 machine: **7/7 tests pass**, using synthetic data only.
 - `XexReport` reads XEX metadata only. On the real retail `default.xex` it reports title `534507F1`, entry `0x824C6710`, base `0x82000000`, normal encryption, basic compression, 637 import records (`xam.xex` 294, `xboxkrnl.exe` 343). Both structural stages PASS. This found and fixed one over-strict check (patch 0005).
 - **Decryption policy:** this project implements no decryption and does not run the real game code through any loader. The real payload is encrypted, so the code inside is still unseen. A maintainer decision is open: see [status](docs/PROJECT_STATUS_2026-12-19.md).
-- Still true: no Hulk EBOOT, no Hulk PKG. M0 is done (an OpenOrbis sample app ran on the PS4). M1 (PS4 hardware probe) is done. Next gate is **M2** (synthetic PowerPC program through the recompiler, run on the PS4).
+- Still true: no Hulk EBOOT, no Hulk PKG. M0 is done (an OpenOrbis sample app ran on the PS4). M1 (PS4 hardware probe) is done. M2 is done (synthetic recompiled code ran on the PS4). Current work: **M3** (kernel layer tranche 1, synthetic kernel-call test on the PS4) and **G1** (first graphics experiment). A real Hulk run still needs the maintainer's own prepared game input, the remaining ~600 imports, and a Xenos graphics path whose feasibility is UNKNOWN.
 
 ## Repository layout
 
