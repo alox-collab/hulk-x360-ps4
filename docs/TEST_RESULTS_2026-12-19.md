@@ -54,7 +54,7 @@ Target: PS4 CUH-11xx, firmware 9.00, GoldHEN.
 | Package `hello_world` (`PkgTool` via .NET 6 with `DOTNET_ROLL_FORWARD=Major`) | PASS | 6,619,136-byte PKG |
 | Install `hello_world` on the PS4 | PASS | Home-menu tile and "Ready to use" notice (photo) |
 | Run `hello_world` | UNKNOWN | Only the console's first-launch "Adjust display area" screen was seen. The sample may log only to a debug channel |
-| Build, install and run `dialogs` sample | PASS (maintainer report) | The app started and showed its own on-screen dialog(s); the maintainer answered Yes and the app then showed a second message and a black screen; quit with the PS button. Dialog wording is not recorded (no photo of the dialog) |
+| Build, install and run `dialogs` sample | PASS (maintainer report) | The app started and showed its own Yes/No dialog ("Do you like OpenOrbis?", default focus on No). The maintainer remembers the second message as "User doesn't like OpenOrbis" (the No branch), then a black screen (the sample loops forever); left with the PS button. Photos show the install notice and the console's display-area prompt, not the dialogs |
 
 Build notes:
 - A source checkout of OpenOrbis is not enough: the release package supplies `lib/` (crt1.o, libc, libc++) and `include/c++/v1`.
