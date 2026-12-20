@@ -167,7 +167,7 @@ static void run_tests()
     double dt = now_s() - t0;
     check("bench: import calls counted", ks.registry().findByName(Library::Kernel, "KeQueryPerformanceFrequency")->calls.load(), (uint64_t)n + 1);
     say("MEASURED guest->kernel import call: %u calls in %.3f s = %.0f ns per call (single thread)\n", n, dt, dt * 1e9 / n);
-    say("(includes guest loop, thunk, registry lookup by ordinal; the lookup is a linear scan and will be optimised)\n");
+    say("(includes guest loop, thunk, registry lookup by ordinal; lookup is a direct index by ordinal)\n");
     say("threads in this build: %s\n", kThreadsAvailable ? "yes" : "no (ExCreateThread -> NOT_IMPLEMENTED)");
 }
 
