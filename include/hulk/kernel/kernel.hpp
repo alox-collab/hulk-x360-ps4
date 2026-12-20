@@ -47,7 +47,11 @@ public:
     RegionAllocator& virtualHeap() { return virt_; }
     RegionAllocator& physicalHeap() { return phys_; }
 
+#if defined(__GNUC__) || defined(__clang__)
     void log(const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+#else
+    void log(const char* fmt, ...);
+#endif
     uint64_t call(Library lib, const char* name, const CallArgs& args);  // convenience for tests
 
     // Handle table (values look like 0xF8000004, 0xF8000008, ...).

@@ -3,6 +3,9 @@
 #ifdef HULK_PS4
 // The OpenOrbis libc headers do not declare these.
 extern "C" int usleep(unsigned int);
+#elif defined(_WIN32)
+#include <chrono>
+#include <thread>
 #else
 #include <unistd.h>
 #endif
@@ -14,11 +17,29 @@ namespace hulk::kernel {
 
 namespace {
 uint64_t defaultUnixTimeNs() {
+#ifdef HULK_PS4
     struct timespec t;
     clock_gettime(0 /* realtime; CLOCK_REALTIME is not declared by the PS4 headers */, &t);
     return uint64_t(t.tv_sec) * 1000000000ull + uint64_t(t.tv_nsec);
+#elif defined(_WIN32)
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return uint64_t(t.tv_sec) * 1000000000ull + uint64_t(t.tv_nsec);
+#endif
 }
-void defaultSleep(uint64_t ns) { usleep(static_cast<unsigned int>(ns / 1000)); }
+void defaultSleep(uint64_t ns) {
+#ifdef HULK_PS4
+    usleep(static_cast<unsigned int>(ns / 1000));
+#elif defined(_WIN32)
+    std::this_thread::sleep_for(std::chrono::nanoseconds(ns));
+#else
+    usleep(static_cast<unsigned int>(ns / 1000));
+#endif
+}
 }  // namespace
 
 KernelState::KernelState(GuestMemory mem, uint32_t vlo, uint32_t vhi, uint32_t plo, uint32_t phi)
