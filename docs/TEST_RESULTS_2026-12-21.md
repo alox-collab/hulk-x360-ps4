@@ -11,7 +11,8 @@ Labels: PASS / FAIL / UNKNOWN. "Sandbox" = Linux, clang 18 / g++ 13, synthetic d
 
 ## M3: kernel layer tranche 1 (source in `src/kernel/`, tests in `tests/test_kernel.cpp`)
 - Sandbox: 89 checks PASS (g++ ASan+UBSan, no warnings). The four-thread critical-section test ran clean under TSan (3 runs). Both threaded and `HULK_NO_THREADS` builds compile and pass the synthetic M3 run (15 checks).
-- Synthetic M3 run (guest code calling imports through thunks): sandbox PASS. Measured on the sandbox only: 62 ns per guest-to-kernel import call with threads, 81 ns without (single thread, linear registry lookup). This is not a PS4 number.
+- Synthetic M3 run (guest code calling imports through thunks): sandbox PASS. Measured on the sandbox only: 62 ns per guest-to-kernel import call with threads, 81 ns without (single thread, previous linear registry lookup). This is not a PS4 number.
+- Host verification on 2026-12-21: CMake 3.28.3 + GCC 13.3.0 build and test PASS; all 3 CTest targets passed. Kernel registry now uses ordinal direct-index lookup and name hash lookup instead of a linear scan.
 - PC build of the PS4 M3 package needed three fixes, each from a real compiler error on the PC: `nanosleep` undeclared in libc++ threading support, then `usleep` and `CLOCK_REALTIME` missing from the PS4 headers. After the third fix a build folder `m3-test-<time>` was produced on the PC.
 - **PS4 run of M3: UNKNOWN** (no result reported yet).
 - Registry coverage against the real Hulk import list (294 XAM + 343 kernel): UNKNOWN (not cross-checked).

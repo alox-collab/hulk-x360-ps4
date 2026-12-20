@@ -9,6 +9,7 @@ from the ordinal/name tables in the XenonRecomp tree, which originate from the B
 ordinals are Xbox 360 ABI facts). 922 kernel + 1735 XAM table entries. The imported set of the Hulk XEX
 (294 XAM + 343 kernel by count, metadata only) is not yet cross-checked against the table: UNKNOWN until the import
 ordinal list is dumped from the header (metadata only).
+Lookup is O(1) by ordinal and name: ordinal entries use direct indexed lookup, while name lookup uses a hash map.
 
 Tranche 1 (22 functions, all **Partial**, 89 host checks PASS under ASan/UBSan; thread test also clean under TSan; Linux sandbox only):
 time (`KeQueryPerformanceFrequency`, `KeQuerySystemTime`, `KeDelayExecutionThread`), virtual memory
