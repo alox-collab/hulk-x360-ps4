@@ -108,3 +108,21 @@ Same setup as the first run. The maintainer copied the log text and the four dia
 Reading and limits:
 - At least 3 GiB of direct memory can be allocated and used by the CPU on this setup. That is enough in principle for a 512 MB Xbox 360 guest address space plus host data. Not tested: mapping it at a fixed guest address, GPU access, what happens when a game also needs video memory.
 - The thread timings are **UNRELIABLE and UNEXPLAINED**. If cores ran in parallel the four times should be similar. Candidates: threads sharing one core, the spinning main thread taking time, clock behaviour, unoptimised code. The 1-thread time is also faster than expected for unoptimised code at 1.6 GHz. No conclusion about core count is drawn.
+
+## M1c: `hulk_probe_ps4` 0.3 on the PS4 (2026-12-20)
+
+Same setup. Log text and five dialog pages copied by the maintainer. One run.
+
+| Measurement | Result |
+|---|---|
+| Fixed mapping of 512 MiB direct memory at `0x82000000` (flag 0x10, value unverified) | return code 0, returned address exactly `0x82000000`; 8 MiB at each end written and read back, 0 errors |
+| Direct memory after that mapping | another 3072 MiB allocated, mapped and checked (first 8 MiB of each chunk), no failure |
+| PROT_NONE reservation through C-library `mmap`: 1, 2, 4, 8 GiB | all FAILED (this route is limited by the 440 MiB flexible budget) |
+| `mmap` hint at `0x82000000` | "other address" (expected: the fixed mapping already occupies it) |
+| Clock check | `usleep(500000)` measured as 0.000 s by `clock_gettime(CLOCK_MONOTONIC)`; computed tick-counter rate 798189914 "MHz" |
+| Thread test (per-thread and total times) | 1 thread 0.27 s; 2: 0.53; 4: 1.06; 6: 1.60 (about n x 0.27) |
+
+Reading and limits:
+- The clock result shows the timer used so far does NOT measure wall time on this console: it did not advance during a half-second sleep. Inference: the tick counter advanced about 0.5 s worth at 1.6 GHz while that clock advanced about 1 microsecond. Leading hypothesis (UNVERIFIED): clock id 1 means a CPU-time clock on the console's kernel. A fix is in the next probe version.
+- Consequence: all time-based numbers so far (thread timings, memcpy, integer loop) are CPU-time numbers. For one busy thread they should be close to wall time; the thread timings cannot say whether threads ran in parallel. The earlier statement that thread timing was "unexplained" is now partly explained (clock), but parallelism is still UNKNOWN.
+- Guest address space: a fixed 512 MiB mapping at the Xbox 360 image base works. Whether other guest address ranges can be mapped at identity addresses is not yet tested.

@@ -53,8 +53,8 @@
       "state": "build_package_install_run_verified_on_ps4_9_00_dialogs_sample"
     },
     "ps4_hardware_probe_m1": {
-      "percent": 75,
-      "state": "v0_2_run_on_ps4_direct_memory_3_gib_ok_thread_timing_unexplained"
+      "percent": 80,
+      "state": "v0_3_run_clock_bug_found_fixed_guest_base_map_ok_next_v0_4"
     }
   },
   "known_blocker": {
@@ -63,7 +63,7 @@
     "leading_diagnosis": "MSVC CRT-configured FFmpeg build selected while compiler targets x86_64-w64-windows-gnu",
     "fix_verified": false
   },
-  "next_gate": "M1b: probe PS4 direct memory and thread creation via kernel APIs (check header names first), then M2. Maintainer decision on decryption policy still open.",
+  "next_gate": "M1d: probe v0.4 (correct clock, thread parallelism, more fixed guest regions), then M2. Maintainer decision on decryption policy still open.",
   "artifacts": {
     "source_audit": "docs/REXGLUE_PS4_PLATFORM_AUDIT.md",
     "handoff": "docs/AI_HANDOFF_AND_CLAUDE_PROMPT.md",
@@ -100,6 +100,9 @@
     "direct_memory_allocated_ok_mib": 3072,
     "flexible_memory_available_mib": 440,
     "cpu_freq_raw": 1600000000,
-    "thread_scaling": "unreliable_unexplained"
+    "thread_scaling": "unreliable_clock_bug_parallelism_unknown",
+    "fixed_map_512_mib_at_0x82000000": "ok_exact_address_verified_8mib_each_end",
+    "mmap_reserve_prot_none_1_to_8_gib": "all_failed_via_c_library",
+    "clock": "clock_gettime_monotonic_did_not_advance_during_usleep_cpu_time_hypothesis"
   }
 }
