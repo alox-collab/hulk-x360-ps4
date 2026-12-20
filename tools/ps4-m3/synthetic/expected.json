@@ -1,0 +1,65 @@
+{
+  "entry": 2181103616,
+  "bench": 2181103960,
+  "scratch": 2182086656,
+  "thunks": [
+    {
+      "ordinal": 131,
+      "name": "KeQueryPerformanceFrequency",
+      "address": 2181104640
+    },
+    {
+      "ordinal": 204,
+      "name": "NtAllocateVirtualMemory",
+      "address": 2181104644
+    },
+    {
+      "ordinal": 302,
+      "name": "RtlInitializeCriticalSection",
+      "address": 2181104648
+    },
+    {
+      "ordinal": 293,
+      "name": "RtlEnterCriticalSection",
+      "address": 2181104652
+    },
+    {
+      "ordinal": 304,
+      "name": "RtlLeaveCriticalSection",
+      "address": 2181104656
+    },
+    {
+      "ordinal": 209,
+      "name": "NtCreateEvent",
+      "address": 2181104660
+    },
+    {
+      "ordinal": 246,
+      "name": "NtSetEvent",
+      "address": 2181104664
+    },
+    {
+      "ordinal": 253,
+      "name": "NtWaitForSingleObjectEx",
+      "address": 2181104668
+    },
+    {
+      "ordinal": 1,
+      "name": "DbgBreakPoint",
+      "address": 2181104672
+    }
+  ],
+  "expect": {
+    "r3": 24589,
+    "mem": {
+      "0x00": 50000000,
+      "0x08": 0,
+      "0x0C": 4660,
+      "0x18": 0,
+      "0x1C": 0,
+      "0x20": 3221225474,
+      "0x24": 2,
+      "0x28": 0
+    }
+  }
+}
