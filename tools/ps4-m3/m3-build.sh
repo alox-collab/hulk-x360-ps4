@@ -6,14 +6,16 @@ export OO_PS4_TOOLCHAIN=/d/job-stuff-fun/OpenOrbis/PS4Toolchain
 export PATH="$PATH:/c/Program Files/dotnet"
 export DOTNET_ROLL_FORWARD=Major
 D="/c/Users/meta-spiral/Desktop/New folder (2)/New folder"
-P="$D/hulk-m3-test"
-[ -f "$P/tools/ps4-m3/make-m3-project.sh" ] || { echo "FAIL: $P/tools/ps4-m3 not found"; exit 2; }
+mk=$(find "$D" -name make-m3-project.sh -path "*ps4-m3*" 2>/dev/null | head -1)
+[ -n "$mk" ] || { echo "FAIL: make-m3-project.sh not found under $D"; exit 2; }
+P=$(dirname "$(dirname "$(dirname "$mk")")")
+
 ts=$(date +%Y%m%d-%H%M%S)
 W="$HOME/m3/proj-$ts"
 bash "$P/tools/ps4-m3/make-m3-project.sh" "$W" || { echo "FAIL: project script"; exit 2; }
 simde=$(cat "$W/simde_dir.txt")
 cd "$W/samples/hulk_m3" || exit 2
-make CC=clang CCX=clang++ LD=ld.lld CDIR=windows EXTRAFLAGS="-DHULK_M2_UNITY -O2 -msse4.2 -isystem $simde" > "$W/build.log" 2>&1
+make CC=clang CCX=clang++ LD=ld.lld CDIR=windows EXTRAFLAGS="-std=c++17 -DHULK_NO_THREADS -I$W/samples/hulk_m3/hulk_m3 -include $W/samples/hulk_m3/hulk_m3/ps4_compat.h -O2 -msse4.2 -isystem $simde" > "$W/build.log" 2>&1
 rc=$?
 pkg=$(ls ./*.pkg 2>/dev/null | head -1)
 if [ "$rc" -ne 0 ] || [ -z "$pkg" ]; then
