@@ -2,12 +2,10 @@
 #pragma once
 #include "hulk/kernel/guest_memory.hpp"
 #include "hulk/kernel/registry.hpp"
-#include <condition_variable>
+#include "hulk/kernel/sync.hpp"
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <string>
-#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -16,14 +14,14 @@ namespace hulk::kernel {
 // Waitable kernel object (event, semaphore, thread).
 struct KObject {
     enum class Type { Event, Semaphore, Thread } type = Type::Event;
-    std::mutex m;
-    std::condition_variable cv;
+    Mutex m;
+    CondVar cv;
     bool signaled = false;
     bool manualReset = false;  // events: notification (manual) vs synchronization (auto)
     int32_t count = 0, maximum = 0;  // semaphores
     uint32_t threadId = 0;
     bool startGate = true;  // threads created suspended wait until resumed
-    std::thread host;  // thread objects
+    Thread host;  // thread objects
 };
 
 struct CriticalSectionHost;  // defined in kernel_sync.cpp
@@ -69,14 +67,14 @@ private:
     Registry registry_;
     Hooks hooks_;
     RegionAllocator virt_, phys_;
-    std::mutex objMutex_;
+    Mutex objMutex_;
     std::unordered_map<uint32_t, std::shared_ptr<KObject>> objects_;
     std::vector<std::shared_ptr<KObject>> detached_;
     uint32_t nextHandle_ = 0xF8000004;
     std::atomic<uint32_t> threadCounter_{0};
-    std::mutex csMutex_;
+    Mutex csMutex_;
     std::unordered_map<uint32_t, std::unique_ptr<CriticalSectionHost>> cs_;
-    std::mutex logMutex_;
+    Mutex logMutex_;
 };
 
 // Binds every handler that exists. Returns how many imports now have a handler.

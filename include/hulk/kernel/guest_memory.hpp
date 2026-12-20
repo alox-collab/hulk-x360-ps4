@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <map>
-#include <mutex>
+#include "hulk/kernel/sync.hpp"
 
 namespace hulk::kernel {
 
@@ -51,7 +51,7 @@ public:
 
 private:
     uint32_t roundUp(uint32_t v) const { return (v + page_ - 1) & ~(page_ - 1); }
-    mutable std::mutex m_;
+    mutable Mutex m_;
     uint32_t lo_, hi_, page_;
     std::map<uint32_t, uint32_t> regions_;  // start -> size
 };

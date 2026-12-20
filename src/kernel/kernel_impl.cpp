@@ -2,7 +2,6 @@
 // events, semaphores, threads. Everything here is marked Partial with its known gaps.
 #include "hulk/kernel/kernel.hpp"
 #include "critical_section_host.hpp"
-#include <chrono>
 #include <cstring>
 
 namespace hulk::kernel {
@@ -12,7 +11,11 @@ namespace {
 constexpr uint32_t MEM_COMMIT = 0x1000, MEM_RESERVE = 0x2000, MEM_DECOMMIT = 0x4000, MEM_RELEASE = 0x8000;
 
 uint32_t currentThreadId(KernelState& ks) {
+#ifndef HULK_NO_THREADS
     static thread_local uint32_t id = 0;
+#else
+    static uint32_t id = 0;
+#endif
     if (id == 0) id = ks.nextThreadId();
     return id;
 }
@@ -116,7 +119,7 @@ uint64_t RtlInitializeCriticalSection(KernelState& ks, const CallArgs& a) {
     if (!ks.mem().zero(p, 28)) return 0;
     ks.mem().write32(p + 4, 0xFFFFFFFFu);  // lock_count = -1
     CriticalSectionHost* cs = ks.criticalSection(p, true);
-    std::lock_guard<std::mutex> l(cs->m);
+    LockGuard<Mutex> l(cs->m);
     cs->owner = 0;
     cs->recursion = 0;
     return 0;
@@ -126,8 +129,8 @@ uint64_t RtlEnterCriticalSection(KernelState& ks, const CallArgs& a) {
     const uint32_t p = a.u32(0);
     const uint32_t tid = currentThreadId(ks);
     CriticalSectionHost* cs = ks.criticalSection(p, true);
-    std::unique_lock<std::mutex> l(cs->m);
-    cs->cv.wait(l, [&] { return cs->owner == 0 || cs->owner == tid; });
+    UniqueLock<Mutex> l(cs->m);
+    condWait(cs->cv, l, [&] { return cs->owner == 0 || cs->owner == tid; });
     cs->owner = tid;
     ++cs->recursion;
     ks.mem().write32(p + 4, uint32_t(cs->recursion - 1));
@@ -140,7 +143,7 @@ uint64_t RtlTryEnterCriticalSection(KernelState& ks, const CallArgs& a) {
     const uint32_t p = a.u32(0);
     const uint32_t tid = currentThreadId(ks);
     CriticalSectionHost* cs = ks.criticalSection(p, true);
-    std::lock_guard<std::mutex> l(cs->m);
+    LockGuard<Mutex> l(cs->m);
     if (cs->owner != 0 && cs->owner != tid) return 0;
     cs->owner = tid;
     ++cs->recursion;
@@ -156,7 +159,7 @@ uint64_t RtlLeaveCriticalSection(KernelState& ks, const CallArgs& a) {
     CriticalSectionHost* cs = ks.criticalSection(p, false);
     if (!cs) return 0;
     {
-        std::lock_guard<std::mutex> l(cs->m);
+        LockGuard<Mutex> l(cs->m);
         if (cs->owner != tid || cs->recursion == 0) {
             ks.log("RtlLeaveCriticalSection: section 0x%08X not owned by this thread", p);
             return 0;
@@ -167,7 +170,7 @@ uint64_t RtlLeaveCriticalSection(KernelState& ks, const CallArgs& a) {
         ks.mem().write32(p + 8, uint32_t(cs->recursion));
         ks.mem().write32(p + 12, cs->owner);
     }
-    cs->cv.notify_one();
+    notifyOne(cs->cv);
     return 0;
 }
 
@@ -186,11 +189,11 @@ uint64_t setEventState(KernelState& ks, const CallArgs& a, bool state, uint32_t 
     if (!o || o->type != KObject::Type::Event) return kStatusInvalidHandle;
     bool prev;
     {
-        std::lock_guard<std::mutex> l(o->m);
+        LockGuard<Mutex> l(o->m);
         prev = o->signaled;
         o->signaled = state;
     }
-    if (state) o->cv.notify_all();
+    if (state) notifyAll(o->cv);
     if (prevPtr) ks.mem().write32(prevPtr, prev ? 1 : 0);
     return kStatusSuccess;
 }
@@ -215,13 +218,13 @@ uint64_t NtReleaseSemaphore(KernelState& ks, const CallArgs& a) {
     const int32_t add = int32_t(a.u32(1));
     int32_t prev;
     {
-        std::lock_guard<std::mutex> l(o->m);
+        LockGuard<Mutex> l(o->m);
         prev = o->count;
         if (add <= 0 || prev + add > o->maximum) return 0xC0000047;  // STATUS_SEMAPHORE_LIMIT_EXCEEDED
         o->count += add;
         o->signaled = true;
     }
-    o->cv.notify_all();
+    notifyAll(o->cv);
     if (a.u32(2)) ks.mem().write32(a.u32(2), uint32_t(prev));
     return kStatusSuccess;
 }
@@ -231,12 +234,16 @@ uint64_t NtWaitForSingleObjectEx(KernelState& ks, const CallArgs& a) {
     if (!o) return kStatusInvalidHandle;
     uint64_t ns = 0;
     const bool finite = readTimeoutNs(ks, a.u32(3), ns);
-    std::unique_lock<std::mutex> l(o->m);
+    UniqueLock<Mutex> l(o->m);
     auto ready = [&] { return o->signaled; };
     if (finite) {
-        if (!o->cv.wait_for(l, std::chrono::nanoseconds(ns), ready)) return kStatusTimeout;
+        if (!condWaitFor(o->cv, l, ns, ready)) return kStatusTimeout;
     } else {
-        o->cv.wait(l, ready);
+        condWait(o->cv, l, ready);
+        if (!ready()) {
+            ks.log("NtWaitForSingleObjectEx: infinite wait can never be satisfied without threads");
+            return kStatusTimeout;
+        }
     }
     if (o->type == KObject::Type::Event && !o->manualReset) o->signaled = false;
     if (o->type == KObject::Type::Semaphore) {
@@ -251,7 +258,7 @@ uint64_t NtClose(KernelState& ks, const CallArgs& a) { return ks.closeObject(a.u
 // ---- threads ---------------------------------------------------------------------------------
 // ExCreateThread(handle*, stack_size, thread_id*, xapi_thread_startup, start_address, start_context, flags)
 uint64_t ExCreateThread(KernelState& ks, const CallArgs& a) {
-    if (!ks.hooks().runGuestFunction) return kStatusNotImplemented;  // runtime has not provided a way to run guest code
+    if (!kThreadsAvailable || !ks.hooks().runGuestFunction) return kStatusNotImplemented;  // no threads in this build, or no way to run guest code
     const uint32_t handlePtr = a.u32(0), threadIdPtr = a.u32(2), startup = a.u32(3), start = a.u32(4), ctx = a.u32(5),
                    flags = a.u32(6);
     if (start == 0) return kStatusInvalidParameter;
@@ -261,18 +268,18 @@ uint64_t ExCreateThread(KernelState& ks, const CallArgs& a) {
     o->startGate = (flags & 1) == 0;  // bit 0 = create suspended
     KernelState* kp = &ks;
     KObject* raw = o.get();
-    o->host = std::thread([kp, raw, startup, start, ctx] {
+    o->host = Thread([kp, raw, startup, start, ctx] {
         {
-            std::unique_lock<std::mutex> l(raw->m);
-            raw->cv.wait(l, [&] { return raw->startGate; });
+            UniqueLock<Mutex> l(raw->m);
+            condWait(raw->cv, l, [&] { return raw->startGate; });
         }
         if (startup) kp->hooks().runGuestFunction(startup, start, ctx);
         else kp->hooks().runGuestFunction(start, ctx, 0);
         {
-            std::lock_guard<std::mutex> l(raw->m);
+            LockGuard<Mutex> l(raw->m);
             raw->signaled = true;  // thread objects become signaled at exit
         }
-        raw->cv.notify_all();
+        notifyAll(raw->cv);
     });
     const uint32_t h = ks.addObject(o);
     if (!ks.mem().write32(handlePtr, h)) return kStatusAccessViolation;
@@ -285,11 +292,11 @@ uint64_t NtResumeThread(KernelState& ks, const CallArgs& a) {
     if (!o || o->type != KObject::Type::Thread) return kStatusInvalidHandle;
     bool wasSuspended;
     {
-        std::lock_guard<std::mutex> l(o->m);
+        LockGuard<Mutex> l(o->m);
         wasSuspended = !o->startGate;
         o->startGate = true;
     }
-    o->cv.notify_all();
+    notifyAll(o->cv);
     if (a.u32(1)) ks.mem().write32(a.u32(1), wasSuspended ? 1 : 0);
     return kStatusSuccess;
 }

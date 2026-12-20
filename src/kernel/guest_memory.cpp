@@ -48,7 +48,7 @@ RegionAllocator::RegionAllocator(uint32_t lo, uint32_t hi, uint32_t page) : lo_(
 
 uint32_t RegionAllocator::allocate(uint32_t size, uint32_t alignment) {
     if (size == 0) return 0;
-    std::lock_guard<std::mutex> lock(m_);
+    LockGuard<Mutex> lock(m_);
     if (alignment < page_) alignment = page_;
     const uint64_t need = (uint64_t(size) + page_ - 1) & ~uint64_t(page_ - 1);
     uint64_t cursor = lo_;
@@ -65,7 +65,7 @@ uint32_t RegionAllocator::allocate(uint32_t size, uint32_t alignment) {
 
 bool RegionAllocator::allocateFixed(uint32_t address, uint32_t size) {
     if (size == 0 || (address & (page_ - 1))) return false;
-    std::lock_guard<std::mutex> lock(m_);
+    LockGuard<Mutex> lock(m_);
     const uint64_t need = (uint64_t(size) + page_ - 1) & ~uint64_t(page_ - 1);
     if (address < lo_ || uint64_t(address) + need > hi_) return false;
     for (const auto& r : regions_) {
@@ -76,7 +76,7 @@ bool RegionAllocator::allocateFixed(uint32_t address, uint32_t size) {
 }
 
 uint32_t RegionAllocator::release(uint32_t address) {
-    std::lock_guard<std::mutex> lock(m_);
+    LockGuard<Mutex> lock(m_);
     auto it = regions_.find(address);
     if (it == regions_.end()) return 0;
     const uint32_t s = it->second;
@@ -85,13 +85,13 @@ uint32_t RegionAllocator::release(uint32_t address) {
 }
 
 uint32_t RegionAllocator::regionSize(uint32_t address) const {
-    std::lock_guard<std::mutex> lock(m_);
+    LockGuard<Mutex> lock(m_);
     auto it = regions_.find(address);
     return it == regions_.end() ? 0 : it->second;
 }
 
 bool RegionAllocator::insideRegion(uint32_t address, uint32_t size) const {
-    std::lock_guard<std::mutex> lock(m_);
+    LockGuard<Mutex> lock(m_);
     auto it = regions_.upper_bound(address);
     if (it == regions_.begin()) return false;
     --it;
@@ -99,7 +99,7 @@ bool RegionAllocator::insideRegion(uint32_t address, uint32_t size) const {
 }
 
 uint32_t RegionAllocator::usedBytes() const {
-    std::lock_guard<std::mutex> lock(m_);
+    LockGuard<Mutex> lock(m_);
     uint64_t t = 0;
     for (const auto& r : regions_) t += r.second;
     return uint32_t(t);

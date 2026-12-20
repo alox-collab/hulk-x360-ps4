@@ -1,6 +1,6 @@
 #include "hulk/kernel/kernel.hpp"
 #include "critical_section_host.hpp"
-#include <chrono>
+#include <unistd.h>
 #include <cstdarg>
 #include <cstdio>
 #include <time.h>
@@ -13,7 +13,7 @@ uint64_t defaultUnixTimeNs() {
     clock_gettime(CLOCK_REALTIME, &t);
     return uint64_t(t.tv_sec) * 1000000000ull + uint64_t(t.tv_nsec);
 }
-void defaultSleep(uint64_t ns) { std::this_thread::sleep_for(std::chrono::nanoseconds(ns)); }
+void defaultSleep(uint64_t ns) { usleep(static_cast<useconds_t>(ns / 1000)); }
 }  // namespace
 
 KernelState::KernelState(GuestMemory mem, uint32_t vlo, uint32_t vhi, uint32_t plo, uint32_t phi)
@@ -33,7 +33,7 @@ void KernelState::log(const char* fmt, ...) {
     std::vsnprintf(buf, sizeof buf - 1, fmt, a);
     va_end(a);
     std::string line = std::string("[kernel] ") + buf + "\n";
-    std::lock_guard<std::mutex> lock(logMutex_);
+    LockGuard<Mutex> lock(logMutex_);
     if (hooks_.logSink) hooks_.logSink(line);
 }
 
@@ -44,7 +44,7 @@ uint64_t KernelState::call(Library lib, const char* name, const CallArgs& args) 
 }
 
 uint32_t KernelState::addObject(std::shared_ptr<KObject> o) {
-    std::lock_guard<std::mutex> lock(objMutex_);
+    LockGuard<Mutex> lock(objMutex_);
     const uint32_t h = nextHandle_;
     nextHandle_ += 4;
     objects_[h] = std::move(o);
@@ -52,7 +52,7 @@ uint32_t KernelState::addObject(std::shared_ptr<KObject> o) {
 }
 
 std::shared_ptr<KObject> KernelState::getObject(uint32_t handle) {
-    std::lock_guard<std::mutex> lock(objMutex_);
+    LockGuard<Mutex> lock(objMutex_);
     auto it = objects_.find(handle);
     return it == objects_.end() ? nullptr : it->second;
 }
@@ -60,7 +60,7 @@ std::shared_ptr<KObject> KernelState::getObject(uint32_t handle) {
 bool KernelState::closeObject(uint32_t handle) {
     std::shared_ptr<KObject> keep;
     {
-        std::lock_guard<std::mutex> lock(objMutex_);
+        LockGuard<Mutex> lock(objMutex_);
         auto it = objects_.find(handle);
         if (it == objects_.end()) return false;
         keep = it->second;
@@ -68,14 +68,14 @@ bool KernelState::closeObject(uint32_t handle) {
     }
     // A running thread object stays alive until its host thread is joined in joinAllThreads().
     if (keep->type == KObject::Type::Thread) {
-        std::lock_guard<std::mutex> lock(objMutex_);
+        LockGuard<Mutex> lock(objMutex_);
         detached_.push_back(keep);
     }
     return true;
 }
 
 CriticalSectionHost* KernelState::criticalSection(uint32_t addr, bool create) {
-    std::lock_guard<std::mutex> lock(csMutex_);
+    LockGuard<Mutex> lock(csMutex_);
     auto it = cs_.find(addr);
     if (it != cs_.end()) return it->second.get();
     if (!create) return nullptr;
@@ -88,7 +88,7 @@ CriticalSectionHost* KernelState::criticalSection(uint32_t addr, bool create) {
 void KernelState::joinAllThreads() {
     std::vector<std::shared_ptr<KObject>> all;
     {
-        std::lock_guard<std::mutex> lock(objMutex_);
+        LockGuard<Mutex> lock(objMutex_);
         for (auto& kv : objects_) all.push_back(kv.second);
         for (auto& d : detached_) all.push_back(d);
         detached_.clear();
@@ -96,10 +96,10 @@ void KernelState::joinAllThreads() {
     for (auto& o : all) {
         if (o->type != KObject::Type::Thread) continue;
         {
-            std::lock_guard<std::mutex> l(o->m);
+            LockGuard<Mutex> l(o->m);
             o->startGate = true;  // release suspended threads so they can finish
         }
-        o->cv.notify_all();
+        notifyAll(o->cv);
         if (o->host.joinable()) o->host.join();
     }
 }
