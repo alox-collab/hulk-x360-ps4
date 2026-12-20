@@ -28,18 +28,23 @@ Registry::Registry() {
         e->info = i;
         entries_.push_back(std::move(e));
     }
+    for (auto& e : entries_) {
+        const int l = static_cast<int>(e->info.lib);
+        if (byOrdinal_[l].size() <= e->info.ordinal) byOrdinal_[l].resize(e->info.ordinal + 1, nullptr);
+        if (!byOrdinal_[l][e->info.ordinal]) byOrdinal_[l][e->info.ordinal] = e.get();  // first wins
+        byName_[l].emplace(e->info.name, e.get());
+    }
 }
 
 ImportEntry* Registry::find(Library lib, uint32_t ordinal) {
-    for (auto& e : entries_)
-        if (e->info.lib == lib && e->info.ordinal == ordinal) return e.get();
-    return nullptr;
+    const auto& v = byOrdinal_[static_cast<int>(lib)];
+    return ordinal < v.size() ? v[ordinal] : nullptr;
 }
 
 ImportEntry* Registry::findByName(Library lib, const char* name) {
-    for (auto& e : entries_)
-        if (e->info.lib == lib && std::strcmp(e->info.name, name) == 0) return e.get();
-    return nullptr;
+    const auto& m = byName_[static_cast<int>(lib)];
+    auto it = m.find(name);
+    return it == m.end() ? nullptr : it->second;
 }
 
 bool Registry::bind(Library lib, const char* name, Status status, const char* signature, const char* notes, Handler h) {
