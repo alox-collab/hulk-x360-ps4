@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# One step: build the M2 test PKG from a hulk-m2-test folder and save a copy next to your packages.
+# Usage: bash ~/m2-build.sh
+set -u
+export OO_PS4_TOOLCHAIN=/d/job-stuff-fun/OpenOrbis/PS4Toolchain
+export PATH="$PATH:/c/Program Files/dotnet"
+export DOTNET_ROLL_FORWARD=Major
+D="/c/Users/meta-spiral/Desktop/New folder (2)/New folder"
+P="$D/hulk-m2-test"
+[ -f "$P/tools/ps4-m2/make-m2-project.sh" ] || { echo "FAIL: $P/tools/ps4-m2 not found"; exit 2; }
+ts=$(date +%Y%m%d-%H%M%S)
+W="$HOME/m2/proj-$ts"
+bash "$P/tools/ps4-m2/make-m2-project.sh" "$W" || { echo "FAIL: project script"; exit 2; }
+simde=$(cat "$W/simde_dir.txt")
+cd "$W/samples/hulk_m2" || exit 2
+make CC=clang CCX=clang++ LD=ld.lld CDIR=windows EXTRAFLAGS="-DHULK_M2_UNITY -O2 -msse4.2 -isystem $simde" > "$W/build.log" 2>&1
+rc=$?
+pkg=$(ls ./*.pkg 2>/dev/null | head -1)
+if [ "$rc" -ne 0 ] || [ -z "$pkg" ]; then
+  echo "FAIL: build exit code $rc. First errors in the log:"; grep -n -m 15 -E "error|Error" "$W/build.log"; echo "(full log: $W/build.log)"; exit 2
+fi
+pkg=${pkg#./}
+out="$D/m2-test-$ts"
+mkdir -p "$out" && cp "$pkg" "$W/build.log" "$out/"
+( cd "$out" && sha256sum "$pkg" | tee SHA256.txt )
+echo "OK: M2 test built and saved in: $out"
+echo "Install the .pkg on the PS4. Page 1 must say: M2 RESULT: PASS or FAIL. Log: /data/hulk_m2_log.txt"
