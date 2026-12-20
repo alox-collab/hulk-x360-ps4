@@ -14,7 +14,7 @@
 | XenonRecomp hardening patches (bounds checks, tests) | 100% | Done; 7/7 tests pass on Windows (synthetic data) |
 | Read-only XEX metadata inspector (`XexReport`) | 100% | Done; real Hulk header passes both stages (metadata only) |
 | PS4 toolchain validation (M0) | 100% | Done 2026-12-20: OpenOrbis built, packaged, installed and run on PS4 9.00 (sample app only; [results](docs/TEST_RESULTS_2026-12-19.md)) |
-| PS4 hardware probe (M1) | 80% | Runs on PS4 9.00. Direct memory: 3.5 GiB allocated incl. a 512 MiB fixed mapping at `0x82000000` (exact). C-library `mmap` is limited to the 440 MiB flexible budget; big PROT_NONE reservations fail. Timing clock bug found (CPU time, not wall time), so thread parallelism is still unknown. [Results](docs/TEST_RESULTS_2026-12-19.md) |
+| PS4 hardware probe (M1) | 100% | Done 2026-12-20 (v0.4 on PS4 9.00): 1.6 GHz, no AVX2/FMA, 6 threads run in parallel, about 3.8 GiB direct memory allocated, fixed mappings work at `0x82000000` and six other 32-bit test addresses, clock id 4 (not 1) tracks real time. [Results](docs/TEST_RESULTS_2026-12-19.md) |
 | ReXGlue PS4 platform layer | 0% | Not implemented |
 | Xbox runtime/kernel services on PS4 | 0% | Not implemented |
 | Xenos graphics on PS4 | 0% | Not implemented |
@@ -38,7 +38,7 @@ The deliverable is the complete game, not a hello-world EBOOT, launcher, menu-on
 - A second route was evaluated beside ReXGlue: upstream **XenonRecomp** (MIT). Hardening patches for it live in [`tools/xenonrecomp-hardening/`](tools/xenonrecomp-hardening/README.md). They were applied and tested on the maintainer's Windows 10 / MSYS2 CLANG64 machine: **7/7 tests pass**, using synthetic data only.
 - `XexReport` reads XEX metadata only. On the real retail `default.xex` it reports title `534507F1`, entry `0x824C6710`, base `0x82000000`, normal encryption, basic compression, 637 import records (`xam.xex` 294, `xboxkrnl.exe` 343). Both structural stages PASS. This found and fixed one over-strict check (patch 0005).
 - **Decryption policy:** this project implements no decryption and does not run the real game code through any loader. The real payload is encrypted, so the code inside is still unseen. A maintainer decision is open: see [status](docs/PROJECT_STATUS_2026-12-19.md).
-- Still true: no Hulk EBOOT, no Hulk PKG. M0 is done (an OpenOrbis sample app ran on the PS4). Next gate is **M1** (`hulk_probe` hardware numbers).
+- Still true: no Hulk EBOOT, no Hulk PKG. M0 is done (an OpenOrbis sample app ran on the PS4). M1 (PS4 hardware probe) is done. Next gate is **M2** (synthetic PowerPC program through the recompiler, run on the PS4).
 
 ## Repository layout
 

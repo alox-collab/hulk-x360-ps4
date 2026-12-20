@@ -126,3 +126,26 @@ Reading and limits:
 - The clock result shows the timer used so far does NOT measure wall time on this console: it did not advance during a half-second sleep. Inference: the tick counter advanced about 0.5 s worth at 1.6 GHz while that clock advanced about 1 microsecond. Leading hypothesis (UNVERIFIED): clock id 1 means a CPU-time clock on the console's kernel. A fix is in the next probe version.
 - Consequence: all time-based numbers so far (thread timings, memcpy, integer loop) are CPU-time numbers. For one busy thread they should be close to wall time; the thread timings cannot say whether threads ran in parallel. The earlier statement that thread timing was "unexplained" is now partly explained (clock), but parallelism is still UNKNOWN.
 - Guest address space: a fixed 512 MiB mapping at the Xbox 360 image base works. Whether other guest address ranges can be mapped at identity addresses is not yet tested.
+
+## M1d: `hulk_probe_ps4` 0.4 on the PS4 (2026-12-20)
+
+Same setup. Log text and seven dialog pages copied by the maintainer (one dialog line was clipped on page 2; the log has it in full). One run.
+
+| Measurement | Result |
+|---|---|
+| Clock ids across `usleep(200000)` | id 1: 0.0000 s; id 4: 0.2010 s; id 0: 0.2009 s. CPU tick counter: 0.1995 to 0.2002 s at 1.6 GHz. Probe used id 4 |
+| Thread test with clock 4 (same fixed work per thread) | 1, 2, 4 and 6 threads: wall 0.27 s in every case; every thread 0.26 to 0.27 s; repeated 1 and 6: same |
+| Fixed 32 MiB direct-memory mappings (flag 0x10) at `0x10000000`, `0x40000000`, `0x70000000`, `0x90000000`, `0xA0000000`, `0xC0000000`, `0xE0000000` | all mapped at the exact address; 1 MiB written and read back at each end; 0 errors |
+| Fixed 512 MiB at `0x82000000` | exact address, 0 errors (as in 0.3) |
+| Direct memory after those mappings | 3072 MiB more allocated and checked; no failure (about 3.8 GiB in total of the 4608 MiB reported) |
+| C-library `mmap` / PROT_NONE reservations | unchanged: 512 MiB fails; 1, 2, 4, 8 GiB reservations fail |
+| `memcpy` (single thread, rough) | 2790 MiB/s |
+
+Reading and limits:
+- Confirmed: on this console `clock_gettime` id 1 does not advance during sleep (it behaves like a CPU-time clock); id 4 and id 0 track real time. The C library's `CLOCK_MONOTONIC` constant is 1, so code that uses it, possibly including `std::chrono::steady_clock` in libc++, may measure CPU time here. UNTESTED for `steady_clock`. Runtime code for this project should use clock id 4 explicitly.
+- Threads: at least 6 threads run in parallel with default attributes. Limits: 7 or more not tested; the work was register-only integer code, so memory and cache contention are not covered.
+- Address space: the console accepts fixed mappings at the exact addresses tested. Not tested: the full size of each region, addresses below `0x10000000`, how much the GPU needs, behaviour under sustained load.
+- A single 4 GiB reservation is not available through `mmap`. Identity mapping (guest address equals host address) with fixed direct-memory mappings is the route that works so far.
+- The 7-page dialog text matches the log.
+
+M1 conclusion: the console facts needed to plan a first runtime are now measured. This is not a Hulk result.

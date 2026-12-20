@@ -1,6 +1,6 @@
 # Milestone M1: measure the PS4 with `hulk_probe_ps4`
 
-Status (2026-12-20): **built with OpenOrbis and run once on a PS4 (firmware 9.00). Results are in `docs/TEST_RESULTS_2026-12-19.md`. Direct memory and threads are not measured yet.**
+Status (2026-12-20): **v0.4 built with OpenOrbis and run on a PS4 (firmware 9.00); all probe questions answered. Results are in `docs/TEST_RESULTS_2026-12-19.md`.**
 Checks done so far (sandbox, Linux): the portable logic compiles without warnings and runs (`-DHULK_PROBE_HOST`); the console branch passes a syntax check against stand-in headers only. The real OpenOrbis build and a first console run have since succeeded (see the status line above).
 
 ## What it measures
